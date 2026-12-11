@@ -482,6 +482,7 @@ export default function AdminProductsPage() {
   const [epicStatusFilter, setEpicStatusFilter] = useState<'all' | 'synced' | 'unlisted'>('all')
   const [sourceFilter, setSourceFilter] = useState<string>('all')
   const [syncOriginFilter, setSyncOriginFilter] = useState<string>('all')
+  const [syncProgressText, setSyncProgressText] = useState<string>('')
 
   // Pagination & Bulk Action States
   const [currentPage, setCurrentPage] = useState(1)
@@ -978,7 +979,13 @@ export default function AdminProductsPage() {
         }),
       })
 
-      const result = await response.json()
+      const rawText = await response.text()
+      let result: any = null
+      try {
+        result = rawText ? JSON.parse(rawText) : {}
+      } catch {
+        throw new Error(`Server returned invalid response (HTTP ${response.status}). Please retry with a smaller batch.`)
+      }
 
       if (!response.ok) {
         throw new Error(result.error || "Failed to scrape target website.")
@@ -1039,37 +1046,127 @@ export default function AdminProductsPage() {
     }
   }
 
+  const parseApiJson = async (response: Response, fallbackMsg: string) => {
+    const rawText = await response.text()
+    try {
+      return rawText ? JSON.parse(rawText) : {}
+    } catch {
+      const preview = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+      throw new Error(`${fallbackMsg} (HTTP ${response.status})${preview ? `: ${preview}` : ''}`)
+    }
+  }
+
   const handleSyncEpicCatalog = async (dryRun: boolean = false) => {
     setIsBulkFetching(true)
     setEpicSyncStep('syncing')
+    setSyncProgressText('Preparing origin synchronization...')
 
     try {
-      const response = await fetch('/api/sync-origin-catalog', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dryRun, originDomain: syncOriginFilter }),
-      })
+      let offset = 0
+      const batchLimit = 25
+      let hasMore = true
 
-      const data = await response.json()
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Failed to synchronize with origin websites')
+      const aggregated: any = {
+        success: true,
+        dryRun,
+        originFilter: syncOriginFilter,
+        summary: {
+          totalInDatabase: 0,
+          totalEligible: 0,
+          scanned: 0,
+          scrapedFromEpic: 0,
+          matchedWithOrigin: 0,
+          matched: 0,
+          pricesUpdated: 0,
+          updated: 0,
+          stockUpdated: 0,
+          markedInStock: 0,
+          added: 0,
+          markedOutOfStock: 0,
+          unlisted: 0,
+          removedFromOrigin: 0,
+          imagesMigrated: 0,
+          unchanged: 0,
+        },
+        addedProducts: [] as any[],
+        updatedProducts: [] as any[],
+        unlistedProducts: [] as any[],
+        priceUpdates: [] as any[],
+        stockUpdates: [] as any[],
+        outOfStockProducts: [] as any[],
+        removedProducts: [] as any[],
+        unchangedProducts: [] as any[],
       }
 
-      setEpicSyncResult(data)
+      while (hasMore) {
+        const response = await fetch('/api/sync-origin-catalog', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dryRun,
+            originDomain: syncOriginFilter,
+            offset,
+            batchLimit,
+          }),
+        })
+
+        const data = await parseApiJson(response, 'Origin synchronization returned an unexpected response')
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Failed to synchronize with origin websites')
+        }
+
+        const s = data.summary || {}
+        aggregated.summary.totalInDatabase = s.totalInDatabase || aggregated.summary.totalInDatabase
+        aggregated.summary.totalEligible = s.totalEligible || aggregated.summary.totalEligible
+        aggregated.summary.scanned += s.scanned || 0
+        aggregated.summary.scrapedFromEpic += s.scrapedFromEpic || s.scanned || 0
+        aggregated.summary.matchedWithOrigin += s.matchedWithOrigin || 0
+        aggregated.summary.matched += s.matched || 0
+        aggregated.summary.pricesUpdated += s.pricesUpdated || 0
+        aggregated.summary.updated += s.updated || s.pricesUpdated || 0
+        aggregated.summary.stockUpdated += s.stockUpdated || 0
+        aggregated.summary.markedInStock += s.markedInStock || 0
+        aggregated.summary.added += s.added || s.markedInStock || 0
+        aggregated.summary.markedOutOfStock += s.markedOutOfStock || 0
+        aggregated.summary.unlisted += s.unlisted || (s.markedOutOfStock || 0) + (s.removedFromOrigin || 0)
+        aggregated.summary.removedFromOrigin += s.removedFromOrigin || 0
+        aggregated.summary.imagesMigrated += s.imagesMigrated || 0
+        aggregated.summary.unchanged += s.unchanged || 0
+
+        if (Array.isArray(data.addedProducts)) aggregated.addedProducts.push(...data.addedProducts)
+        if (Array.isArray(data.updatedProducts)) aggregated.updatedProducts.push(...data.updatedProducts)
+        if (Array.isArray(data.unlistedProducts)) aggregated.unlistedProducts.push(...data.unlistedProducts)
+        if (Array.isArray(data.priceUpdates)) aggregated.priceUpdates.push(...data.priceUpdates)
+        if (Array.isArray(data.stockUpdates)) aggregated.stockUpdates.push(...data.stockUpdates)
+        if (Array.isArray(data.outOfStockProducts)) aggregated.outOfStockProducts.push(...data.outOfStockProducts)
+        if (Array.isArray(data.removedProducts)) aggregated.removedProducts.push(...data.removedProducts)
+        if (Array.isArray(data.unchangedProducts)) aggregated.unchangedProducts.push(...data.unchangedProducts)
+
+        const total = data.pagination?.totalEligible ?? aggregated.summary.totalEligible
+        const nextOffset = data.pagination?.nextOffset ?? (offset + (s.scanned || 0))
+        hasMore = Boolean(data.pagination?.hasMore) && nextOffset > offset
+        offset = nextOffset
+
+        if (total > 0) {
+          setSyncProgressText(`Scanned ${Math.min(offset, total)} of ${total} origin products...`)
+        }
+      }
+
+      setEpicSyncResult(aggregated)
       setEpicSyncStep('results')
 
       if (!dryRun) {
         toast({
           title: "Origin Synchronization Complete!",
-          description: `Updated ${data.summary?.pricesUpdated || data.summary?.updated || 0} prices (+20k margin), marked ${data.summary?.markedInStock || 0} in-stock, and ${data.summary?.markedOutOfStock || data.summary?.unlisted || 0} out-of-stock from origin websites.`,
+          description: `Scanned ${aggregated.summary.scanned} products: updated ${aggregated.summary.pricesUpdated} prices (+20k margin), marked ${aggregated.summary.markedInStock} in-stock, ${aggregated.summary.markedOutOfStock} out-of-stock${aggregated.summary.imagesMigrated ? `, and stored ${aggregated.summary.imagesMigrated} images` : ''}.`,
           duration: 9000,
         })
         loadData()
       } else {
         toast({
           title: "Preview Generated",
-          description: `Preview: ${data.summary?.pricesUpdated || data.summary?.updated || 0} prices to update, ${data.summary?.markedInStock || 0} in-stock, and ${data.summary?.markedOutOfStock || data.summary?.unlisted || 0} out-of-stock.`,
+          description: `Preview (${aggregated.summary.scanned} scanned): ${aggregated.summary.pricesUpdated} prices to update, ${aggregated.summary.markedInStock} in-stock, and ${aggregated.summary.markedOutOfStock} out-of-stock.`,
           duration: 5000,
         })
       }
@@ -1083,6 +1180,7 @@ export default function AdminProductsPage() {
       setEpicSyncStep('idle')
     } finally {
       setIsBulkFetching(false)
+      setSyncProgressText('')
     }
   }
 
@@ -1504,7 +1602,7 @@ export default function AdminProductsPage() {
                         <div className="space-y-1">
                           <h4 className="font-bold text-base">Synchronizing with Origin Websites...</h4>
                           <p className="text-xs text-muted-foreground max-w-sm">
-                            Querying origin stores, checking real-time stock availability, and calculating live prices with the +20,000 TZS profit margin cut.
+                            {syncProgressText || "Querying origin stores, checking real-time stock availability, and calculating live prices with the +20,000 TZS profit margin cut."}
                           </p>
                         </div>
                       </div>
@@ -1543,7 +1641,7 @@ export default function AdminProductsPage() {
                           </div>
                         ) : (
                           <div className={cn("p-3 rounded-xl border text-xs font-semibold", isDark ? "bg-emerald-950/40 border-emerald-700/50 text-emerald-300" : "bg-emerald-50 border-emerald-300 text-emerald-900")}>
-                            ✅ <strong>Sync Complete:</strong> All products are synchronized to match Epic Computers with the +20,000 TZS cut applied! Missing products have been unlisted from the shop page.
+                            ✅ <strong>Sync Complete:</strong> Products are synchronized with their origin websites (+20,000 TZS cut applied) and out-of-stock/removed items have been updated.
                           </div>
                         )}
 

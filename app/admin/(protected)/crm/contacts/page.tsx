@@ -475,8 +475,7 @@ export default function CustomerAccountsPage() {
             totalPages={Math.ceil(filteredCustomers.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredCustomers.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

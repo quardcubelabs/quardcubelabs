@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select"
 import { getPositions, createPosition, updatePosition, deletePosition } from "@/lib/positions-actions"
 import AdminLoading from "@/components/admin/admin-loading"
+import { AdminPagination } from "@/components/admin"
 import type { Position } from "@/types/database"
 
 interface PositionFormData {
@@ -61,6 +62,8 @@ export default function PositionsManagement() {
   const [statusFilter, setStatusFilter] = useState("all")
   const [departmentFilter, setDepartmentFilter] = useState("all")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const { toast } = useToast()
 
   const [formData, setFormData] = useState<PositionFormData>({
@@ -283,6 +286,9 @@ export default function PositionsManagement() {
     setIsEditDialogOpen(true)
   }
 
+  const totalPages = Math.ceil(filteredPositions.length / ITEMS_PER_PAGE) || 1
+  const paginatedPositions = filteredPositions.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'open': 
@@ -498,7 +504,7 @@ export default function PositionsManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-navy/10 dark:divide-teal/15">
-              {filteredPositions.map((position) => (
+              {paginatedPositions.map((position) => (
                 <tr 
                   key={position.id}
                   className={cn(
@@ -602,7 +608,9 @@ export default function PositionsManagement() {
                   </td>
                 </tr>
               ))}
-              {filteredPositions.length === 0 && (
+              {filteredPositions.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredPositions.length} />)}
+
+      {filteredPositions.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-navy/60 dark:text-slate-400">
                     <Users className="h-10 w-10 mx-auto mb-3 opacity-40" />
@@ -1092,7 +1100,7 @@ export default function PositionsManagement() {
                       {getStatusBadge(selectedPosition.status)}
                     </div>
                     <p className={cn("text-xs sm:text-sm font-medium mt-0.5", isDark ? "text-slate-300" : "text-navy/70")}>
-                      Department: <span className="font-bold">{selectedPosition.department}</span> • Type: <span className="font-bold capitalize">{selectedPosition.employment_type?.replace("-", " ") || "Full-time"}</span> • Location: <span className="font-bold">{selectedPosition.location || "Dar es Salaam, Tanzania"}</span>
+                      Department: <span className="font-bold">{selectedPosition.department}</span> â€¢ Type: <span className="font-bold capitalize">{selectedPosition.employment_type?.replace("-", " ") || "Full-time"}</span> â€¢ Location: <span className="font-bold">{selectedPosition.location || "Dar es Salaam, Tanzania"}</span>
                     </p>
                   </div>
                 </div>
@@ -1236,3 +1244,4 @@ export default function PositionsManagement() {
     </div>
   )
 }
+

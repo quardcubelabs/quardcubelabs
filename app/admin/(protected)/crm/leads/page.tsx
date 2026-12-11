@@ -602,8 +602,7 @@ export default function LeadsManagementPage() {
             totalPages={Math.ceil(filteredLeads.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredLeads.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

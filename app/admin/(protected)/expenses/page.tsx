@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import React, { useState, useEffect, useTransition } from "react"
 import Link from "next/link"
@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { getExpenses, createExpense, updateExpenseStatus, deleteExpense } from "@/lib/expense-actions"
 import { getSuppliers } from "@/lib/supplier-actions"
@@ -72,7 +72,7 @@ const abbreviateCategory = (cat: string) => {
 }
 
 const abbreviatePaymentMethod = (method?: string) => {
-  if (!method) return "—"
+  if (!method) return "â€”"
   if (method.includes("Bank")) return "Bank"
   if (method.includes("Mobile")) return "Mobile"
   if (method.includes("Credit") || method.includes("Card")) return "Card"
@@ -89,6 +89,8 @@ export default function ExpensesPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [selectedCategory, setSelectedCategory] = useState("ALL")
   const [selectedStatus, setSelectedStatus] = useState("ALL")
   const [isPending, startTransition] = useTransition()
@@ -249,8 +251,10 @@ export default function ExpensesPage() {
     }
   }
 
+  useEffect(() => { setCurrentPage(1) }, [searchTerm, selectedCategory, selectedStatus])
+
   // Filtered expenses
-  const filtered = expenses.filter(e => {
+  const filteredExpenses = expenses.filter(e => {
     const titleOrDesc = (e.title || e.description || "").toLowerCase()
     const matchesSearch =
       titleOrDesc.includes(searchTerm.toLowerCase()) ||
@@ -263,6 +267,9 @@ export default function ExpensesPage() {
 
     return matchesSearch && matchesCategory && matchesStatus
   })
+
+  const totalPages = Math.ceil(filteredExpenses.length / ITEMS_PER_PAGE) || 1
+  const paginatedExpenses = filteredExpenses.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   // Metrics
   const totalExpenditure = expenses.reduce((acc, curr) => acc + (curr.amount || 0), 0)
@@ -489,14 +496,14 @@ export default function ExpensesPage() {
               </tr>
             </thead>
             <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
-              {filtered.length === 0 ? (
+              {filteredExpenses.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center font-semibold text-navy/60 dark:text-teal-400/80">
                     No expense records found matching your filters.
                   </td>
                 </tr>
               ) : (
-                filtered.map(exp => (
+                paginatedExpenses.map(exp => (
                   <tr
                     key={exp.id}
                     onClick={() => router.push(`/admin/expenses/${exp.id}`)}
@@ -545,11 +552,11 @@ export default function ExpensesPage() {
                           <span className="truncate">{exp.vendor_name}</span>
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-xs text-slate-400">â€”</span>
                       )}
                     </td>
                     <td className="py-2 sm:py-2.5 px-2 md:px-3 text-xs font-semibold whitespace-nowrap font-mono hidden md:table-cell">
-                      {exp.expense_date ? new Date(exp.expense_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "—"}
+                      {exp.expense_date ? new Date(exp.expense_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "â€”"}
                     </td>
                     <td className="py-2 sm:py-2.5 px-1.5 sm:px-2 md:px-3 text-right font-black font-mono text-xs whitespace-nowrap">
                       TSH {Number(exp.amount || 0).toLocaleString()}
@@ -637,6 +644,7 @@ export default function ExpensesPage() {
             </tbody>
           </table>
         </div>
+        {filteredExpenses.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredExpenses.length} />)}
       </Card>
 
       {/* 5. Record Expense Dialog */}
@@ -827,7 +835,7 @@ export default function ExpensesPage() {
               isDark ? "bg-teal/15 border border-teal/40 text-white" : "bg-teal/15 border-2 border-navy text-navy"
             )}>
               <div className="font-bold">{expenseToDelete.title || expenseToDelete.description}</div>
-              <div className="text-[11px] opacity-80">Category: {expenseToDelete.category} • Date: {expenseToDelete.expense_date}</div>
+              <div className="text-[11px] opacity-80">Category: {expenseToDelete.category} â€¢ Date: {expenseToDelete.expense_date}</div>
               <div className="font-mono font-black text-sm">TZS {Number(expenseToDelete.amount || 0).toLocaleString()}</div>
             </div>
           )}
@@ -856,3 +864,5 @@ export default function ExpensesPage() {
     </div>
   )
 }
+
+

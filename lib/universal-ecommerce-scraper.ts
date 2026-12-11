@@ -1,5 +1,6 @@
 import { createServerClient } from "@/lib/supabase"
 import * as cheerio from "cheerio"
+import { ingestProductImages } from "@/lib/product-image-storage"
 
 export const UNIVERSAL_PRICE_CUT_TZS = 20000
 
@@ -541,13 +542,28 @@ export async function discoverProductUrlsFromEcommerce(targetUrl: string, maxLim
 }
 
 // Save or synchronize scraped product into Supabase catalog
-export async function upsertScrapedProduct(product: ScrapedProduct): Promise<{ action: "created" | "updated" | "skipped"; id?: number }> {
+export async function upsertScrapedProduct(product: ScrapedProduct): Promise<{
+  action: "created" | "updated" | "skipped"
+  id?: number
+  image?: string
+  swatchImages?: string[]
+}> {
   const supabase = createServerClient()
+
+  // Download, optimize, and store product images in Supabase Storage
+  const ingested = await ingestProductImages({
+    mainImage: product.image,
+    swatchImages: product.swatchImages,
+    refererUrl: product.sourceUrl,
+    supabase,
+  })
+  const storedMainImage = ingested.mainImage || product.image
+  const storedSwatchImages = ingested.swatchImages.length > 0 ? ingested.swatchImages : (product.swatchImages || [])
 
   // Check if product exists by name or sourceUrl feature tag
   const { data: existing } = await supabase
     .from("products")
-    .select("id, name, price, features")
+    .select("id, name, price, features, image, swatch_images")
     .ilike("name", product.name)
     .limit(1)
 
@@ -557,18 +573,19 @@ export async function upsertScrapedProduct(product: ScrapedProduct): Promise<{ a
 
   if (existing && existing.length > 0) {
     const existingProduct = existing[0]
-    // Update price and source tag
+    // Update price, source tag, and stored Supabase image URLs
     await supabase
       .from("products")
       .update({
         price: product.price,
         features: cleanFeatures,
-        image: product.image || undefined,
+        image: storedMainImage || existingProduct.image || undefined,
+        swatch_images: storedSwatchImages.length > 0 ? storedSwatchImages : existingProduct.swatch_images,
         stock: 15,
       })
       .eq("id", existingProduct.id)
 
-    return { action: "updated", id: existingProduct.id }
+    return { action: "updated", id: existingProduct.id, image: storedMainImage, swatchImages: storedSwatchImages }
   }
 
   // Ensure category exists
@@ -588,13 +605,13 @@ export async function upsertScrapedProduct(product: ScrapedProduct): Promise<{ a
     .insert({
       name: product.name,
       price: product.price,
-      image: product.image,
+      image: storedMainImage,
       category: product.category,
       description: product.description,
       features: cleanFeatures && cleanFeatures.length > 0 ? cleanFeatures : ["High performance technology solution", "Official manufacturer warranty"],
       stock: product.stock,
       rating: product.rating,
-      swatch_images: product.swatchImages || [],
+      swatch_images: storedSwatchImages,
     })
     .select("id")
     .single()
@@ -603,5 +620,5 @@ export async function upsertScrapedProduct(product: ScrapedProduct): Promise<{ a
     throw error
   }
 
-  return { action: "created", id: inserted?.id }
+  return { action: "created", id: inserted?.id, image: storedMainImage, swatchImages: storedSwatchImages }
 }

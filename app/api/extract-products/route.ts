@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import * as cheerio from 'cheerio'
 import { verifyAdminSession } from '@/lib/admin-auth'
 import { validateExternalHttpsUrl } from '@/lib/security/url-guard'
+import { ingestProductImages } from '@/lib/product-image-storage'
 import {
   EPIC_BASE_URL,
   EPIC_SHOP_URL,
@@ -216,10 +217,17 @@ export async function POST(request: NextRequest) {
     const stockText = $('.stock, .availability').text().toLowerCase()
     const stock = stockText.includes('out of stock') ? 0 : 10
 
-    const extractedData = {
-      name,
+    // Download, optimize, and store extracted images into Supabase Storage
+    const ingested = await ingestProductImages({
       mainImage,
       swatchImages,
+      refererUrl: targetUrl,
+    })
+
+    const extractedData = {
+      name,
+      mainImage: ingested.mainImage || mainImage,
+      swatchImages: ingested.swatchImages.length > 0 ? ingested.swatchImages : swatchImages,
       description,
       price, // Selling price with constant +20,000 TZS cut applied
       rawPrice: rawPrice > 0 ? rawPrice : 0, // Base price from Epic Computers

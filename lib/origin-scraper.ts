@@ -2,7 +2,11 @@ import * as cheerio from "cheerio"
 import { createClient } from "@supabase/supabase-js"
 import { logAuditEvent } from "./audit-actions"
 import { revalidatePath } from "next/cache"
-import { scrapeSingleEcommerceProduct, UNIVERSAL_PRICE_CUT_TZS } from "./universal-ecommerce-scraper"
+import {
+  ingestProductImages,
+  isBadProductImageUrl,
+  isSupabaseProductImageUrl,
+} from "./product-image-storage"
 
 export const ORIGIN_PRICE_CUT_TZS = 20000
 
@@ -15,7 +19,9 @@ export function getSupabaseServiceClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     ""
-  return createClient(supabaseUrl, supabaseKey)
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
 }
 
 export interface OriginSyncProductItem {
@@ -37,6 +43,7 @@ export interface OriginSyncProductItem {
 
 export interface OriginSyncSummary {
   totalInDatabase: number
+  totalEligible: number
   scanned: number
   matchedWithOrigin: number
   pricesUpdated: number
@@ -44,7 +51,16 @@ export interface OriginSyncSummary {
   markedInStock: number
   markedOutOfStock: number
   removedFromOrigin: number
+  imagesMigrated: number
   unchanged: number
+}
+
+export interface OriginSyncPagination {
+  offset: number
+  batchLimit: number
+  totalEligible: number
+  nextOffset: number
+  hasMore: boolean
 }
 
 export interface OriginSyncResult {
@@ -52,6 +68,7 @@ export interface OriginSyncResult {
   dryRun: boolean
   originFilter?: string
   summary: OriginSyncSummary
+  pagination?: OriginSyncPagination
   priceUpdates: OriginSyncProductItem[]
   stockUpdates: OriginSyncProductItem[]
   outOfStockProducts: OriginSyncProductItem[]
@@ -77,7 +94,7 @@ export function extractProductOriginInfo(product: {
     if (f.startsWith("__source_url:")) {
       sourceUrl = f.replace(/^__source_url:/, "").replace(/__$/, "").trim()
       try {
-        sourceDomain = new URL(sourceUrl).hostname.replace(/^www\./, "")
+        sourceDomain = new URL(sourceUrl).hostname.replace(/^www\./, "").toLowerCase()
       } catch {
         // fallback
       }
@@ -86,10 +103,12 @@ export function extractProductOriginInfo(product: {
       sourceUrl = f.replace(/^__epic_url:/, "").replace(/__$/, "").trim()
       sourceDomain = "epiccomputers.co.tz"
       break
+    } else if (f.startsWith("__source_domain:")) {
+      sourceDomain = f.replace(/^__source_domain:/, "").replace(/__$/, "").trim().toLowerCase()
     }
   }
 
-  if (!sourceUrl) {
+  if (!sourceUrl && sourceDomain === "other") {
     const img = (product.image || "").toLowerCase()
     if (img.includes("epiccomputers")) {
       sourceDomain = "epiccomputers.co.tz"
@@ -111,6 +130,8 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
   rawPrice: number
   inStock: boolean
   title?: string
+  image?: string
+  swatchImages?: string[]
   error?: string
 }> {
   if (!sourceUrl || !sourceUrl.startsWith("http")) {
@@ -118,12 +139,11 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
   }
 
   try {
-    const urlObj = new URL(sourceUrl)
-    const domain = urlObj.hostname.replace(/^www\./, "")
-
     // 1. Shopify storefronts: query .js endpoint for instant accurate availability
     const cleanUrl = sourceUrl.split("?")[0].replace(/\/$/, "")
     if (cleanUrl.includes("/products/")) {
+      const jsController = new AbortController()
+      const jsTimeout = setTimeout(() => jsController.abort(), 10000)
       try {
         const jsUrl = `${cleanUrl}.js`
         const jsRes = await fetch(jsUrl, {
@@ -131,49 +151,63 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
             "User-Agent": USER_AGENT,
             Accept: "application/json",
           },
+          signal: jsController.signal,
           next: { revalidate: 0 },
         })
 
         if (jsRes.ok) {
-          const jsData = await jsRes.json()
-          if (jsData && jsData.title) {
-            let rawPrice = 0
-            if (jsData.price) {
-              const rawP = Number(jsData.price)
-              rawPrice = rawP > 1000000 ? rawP / 100 : rawP
-            }
+          const contentType = (jsRes.headers.get("content-type") || "").toLowerCase()
+          if (contentType.includes("json") || contentType.includes("javascript")) {
+            const jsData = await jsRes.json()
+            if (jsData && jsData.title) {
+              let rawPrice = 0
+              if (jsData.price) {
+                const rawP = Number(jsData.price)
+                rawPrice = rawP > 1000000 ? rawP / 100 : rawP
+              }
 
-            // In Shopify: available property indicates whether variants have stock
-            const inStock = Boolean(jsData.available)
+              const cleanImgs = Array.isArray(jsData.images)
+                ? jsData.images
+                    .map((img: string) => (img.startsWith("//") ? `https:${img}` : img))
+                    .filter((img: string) => !isBadProductImageUrl(img))
+                : []
 
-            return {
-              exists: true,
-              rawPrice,
-              inStock,
-              title: jsData.title,
+              return {
+                exists: true,
+                rawPrice,
+                inStock: Boolean(jsData.available),
+                title: jsData.title,
+                image: cleanImgs[0] || undefined,
+                swatchImages: cleanImgs.slice(0, 6),
+              }
             }
           }
         }
       } catch {
         // Fallback to HTML
+      } finally {
+        clearTimeout(jsTimeout)
       }
     }
 
-    // 2. Fetch live HTML
+    // 2. Fetch live HTML with bounded timeout
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 18000)
-
-    const res = await fetch(sourceUrl, {
-      headers: {
-        "User-Agent": USER_AGENT,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Cache-Control": "no-cache",
-      },
-      signal: controller.signal,
-      next: { revalidate: 0 },
-    })
-    clearTimeout(timeoutId)
+    const timeoutId = setTimeout(() => controller.abort(), 12000)
+    let res: Response
+    try {
+      res = await fetch(sourceUrl, {
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+          "Cache-Control": "no-cache",
+        },
+        signal: controller.signal,
+        next: { revalidate: 0 },
+      })
+    } finally {
+      clearTimeout(timeoutId)
+    }
 
     if (res.status === 404 || res.status === 410) {
       return { exists: false, rawPrice: 0, inStock: false, error: "Product removed from origin" }
@@ -188,7 +222,9 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
 
     let rawPrice = 0
     let inStock: boolean | null = null
-    let title = $("h1.product_title, h1.entry-title, h1").first().text().trim() || $("title").text().trim()
+    let liveImage = ""
+    const liveSwatches: string[] = []
+    const title = $("h1.product_title, h1.entry-title, h1").first().text().trim() || $("title").text().trim()
 
     // 3. Inspect Schema.org JSON-LD
     $('script[type="application/ld+json"]').each((_, el) => {
@@ -197,6 +233,17 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
         const items = Array.isArray(parsed) ? parsed : [parsed]
         for (const item of items) {
           if (item["@type"] === "Product" || item.type === "Product") {
+            if (!liveImage && item.image) {
+              const imgCandidate = Array.isArray(item.image)
+                ? item.image[0]
+                : typeof item.image === "string"
+                  ? item.image
+                  : item.image.url || ""
+              if (imgCandidate && !isBadProductImageUrl(imgCandidate)) {
+                liveImage = imgCandidate
+              }
+            }
+
             const offer = Array.isArray(item.offers) ? item.offers[0] : item.offers
             if (offer) {
               if (offer.price) {
@@ -217,6 +264,31 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
         }
       } catch {
         // ignore JSON-LD parse errors
+      }
+    })
+
+    if (!liveImage) {
+      const ogImg =
+        $('meta[property="og:image"]').attr("content") ||
+        $(".woocommerce-product-gallery__image img").first().attr("data-large_image") ||
+        $(".woocommerce-product-gallery__image img").first().attr("src") ||
+        ""
+      if (ogImg && !isBadProductImageUrl(ogImg)) {
+        try {
+          liveImage = new URL(ogImg, sourceUrl).href
+        } catch {
+          liveImage = ogImg
+        }
+      }
+    }
+
+    $(".woocommerce-product-gallery__image img").each((_, el) => {
+      const s = $(el).attr("data-large_image") || $(el).attr("data-src") || $(el).attr("src") || ""
+      if (s && !isBadProductImageUrl(s)) {
+        try {
+          const resolved = new URL(s, sourceUrl).href
+          if (!liveSwatches.includes(resolved)) liveSwatches.push(resolved)
+        } catch {}
       }
     })
 
@@ -268,6 +340,8 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
       rawPrice,
       inStock: inStock !== null ? inStock : true,
       title,
+      image: liveImage || liveSwatches[0] || undefined,
+      swatchImages: liveSwatches.slice(0, 6),
     }
   } catch (error: any) {
     return {
@@ -279,60 +353,61 @@ export async function checkOriginProductLiveStatus(sourceUrl: string): Promise<{
   }
 }
 
+async function fetchAllProductsForSync(supabase: ReturnType<typeof getSupabaseServiceClient>) {
+  const allRows: any[] = []
+  const pageSize = 1000
+  let page = 0
+
+  while (true) {
+    const from = page * pageSize
+    const to = from + pageSize - 1
+    const { data, error } = await supabase
+      .from("products")
+      .select("id, name, price, stock, category, image, swatch_images, features")
+      .order("id", { ascending: true })
+      .range(from, to)
+
+    if (error) {
+      throw new Error(error.message)
+    }
+    if (!data || data.length === 0) break
+    allRows.push(...data)
+    if (data.length < pageSize) break
+    page++
+  }
+
+  return allRows
+}
+
 /**
  * Master Origin Synchronizer:
- * Scans products in the database, maps them to their origin website,
+ * Scans products in the database in safe paginated batches, maps them to their origin website,
  * updates live prices (+20k TZS margin), updates stock status (In Stock vs Out of Stock),
+ * ensures external product images are downloaded/optimized/stored in Supabase Storage,
  * and handles removed products.
  */
 export async function synchronizeOriginCatalog(options: {
   dryRun?: boolean
-  originDomain?: string // e.g. "all", "epiccomputers.co.tz", "maishacomputers.com", etc.
+  originDomain?: string
   userEmail?: string
   userName?: string
   branchId?: string
   branchName?: string
-  batchLimit?: number // default 100 per run to fit within serverless execution limits
+  offset?: number
+  batchLimit?: number
 }): Promise<OriginSyncResult> {
   const dryRun = Boolean(options.dryRun)
   const supabase = getSupabaseServiceClient()
   const originFilter = (options.originDomain || "all").toLowerCase().replace(/^www\./, "")
-  const batchLimit = options.batchLimit || 80
+  const offset = Math.max(0, Number(options.offset || 0))
+  const batchLimit = Math.min(Math.max(1, Number(options.batchLimit || 25)), 60)
 
   try {
-    // 1. Fetch products from database
-    const { data: dbProducts, error: dbError } = await supabase
-      .from("products")
-      .select("id, name, price, stock, category, image, features")
-      .order("id")
+    // 1. Fetch all products from database with pagination
+    const dbProducts = await fetchAllProductsForSync(supabase)
 
-    if (dbError || !dbProducts) {
-      return {
-        success: false,
-        dryRun,
-        originFilter,
-        summary: {
-          totalInDatabase: 0,
-          scanned: 0,
-          matchedWithOrigin: 0,
-          pricesUpdated: 0,
-          stockUpdated: 0,
-          markedInStock: 0,
-          markedOutOfStock: 0,
-          removedFromOrigin: 0,
-          unchanged: 0,
-        },
-        priceUpdates: [],
-        stockUpdates: [],
-        outOfStockProducts: [],
-        removedProducts: [],
-        unchangedProducts: [],
-        error: dbError?.message || "Failed to read products from database",
-      }
-    }
-
-    // 2. Filter products that have origin sources
-    const eligibleProducts = dbProducts
+    // 2. Filter products that have origin source URLs
+    const allEligible = dbProducts
       .map((p) => {
         const { sourceUrl, sourceDomain } = extractProductOriginInfo(p)
         return {
@@ -346,16 +421,22 @@ export async function synchronizeOriginCatalog(options: {
         if (originFilter !== "all" && p.sourceDomain !== originFilter) return false
         return true
       })
-      .slice(0, batchLimit)
+
+    const totalEligible = allEligible.length
+    const eligibleProducts = allEligible.slice(offset, offset + batchLimit)
+    const nextOffset = offset + eligibleProducts.length
+    const hasMore = nextOffset < totalEligible
 
     const priceUpdates: OriginSyncProductItem[] = []
     const stockUpdates: OriginSyncProductItem[] = []
     const outOfStockProducts: OriginSyncProductItem[] = []
     const removedProducts: OriginSyncProductItem[] = []
     const unchangedProducts: Array<{ id: number; name: string; price: number; stock: number; sourceDomain: string }> = []
+    const imagePatches = new Map<number, { image?: string; swatch_images?: string[]; features?: string[] }>()
 
     let markedInStock = 0
     let markedOutOfStock = 0
+    let imagesMigrated = 0
 
     // 3. Inspect each product in parallel batches of 5
     const batchSize = 5
@@ -367,7 +448,6 @@ export async function synchronizeOriginCatalog(options: {
           const live = await checkOriginProductLiveStatus(prod.sourceUrl)
 
           if (!live.exists) {
-            // Product removed or 404 from origin website
             const item: OriginSyncProductItem = {
               id: prod.id,
               name: prod.name,
@@ -404,8 +484,46 @@ export async function synchronizeOriginCatalog(options: {
           const inStock = live.inStock
           const newStock = inStock ? (prod.stock > 0 ? prod.stock : 15) : 0
           const stockStatusChanged = (prod.stock > 0) !== inStock
+          const isPriceChanged = Math.abs(priceDifference) >= 100
 
-          const isPriceChanged = Math.abs(priceDifference) >= 100 // ignore trivial float diffs
+          // Check whether images still need to be ingested into Supabase Storage
+          if (!dryRun) {
+            const currentMain = (prod.image || "").trim()
+            const currentSwatches: string[] = Array.isArray(prod.swatch_images) ? prod.swatch_images : []
+            const needsMainIngest = !isSupabaseProductImageUrl(currentMain)
+            const needsSwatchIngest = currentSwatches.some((s) => s && !isSupabaseProductImageUrl(s))
+
+            if (needsMainIngest || needsSwatchIngest) {
+              const candidateMain =
+                !isBadProductImageUrl(currentMain) ? currentMain : (live.image || "")
+              const candidateSwatches =
+                currentSwatches.length > 0 ? currentSwatches : (live.swatchImages || [])
+
+              if (candidateMain || candidateSwatches.length > 0) {
+                const ingested = await ingestProductImages({
+                  mainImage: candidateMain,
+                  swatchImages: candidateSwatches,
+                  refererUrl: prod.sourceUrl,
+                  supabase,
+                })
+
+                const mainChanged = ingested.mainImage && ingested.mainImage !== currentMain
+                const swatchesChanged =
+                  ingested.swatchImages.length > 0 &&
+                  JSON.stringify(ingested.swatchImages) !== JSON.stringify(currentSwatches)
+
+                if (mainChanged || swatchesChanged) {
+                  imagePatches.set(prod.id, {
+                    ...(mainChanged ? { image: ingested.mainImage } : {}),
+                    ...(swatchesChanged ? { swatch_images: ingested.swatchImages } : {}),
+                  })
+                  if (ingested.storedCount > 0) {
+                    imagesMigrated++
+                  }
+                }
+              }
+            }
+          }
 
           const item: OriginSyncProductItem = {
             id: prod.id,
@@ -449,31 +567,37 @@ export async function synchronizeOriginCatalog(options: {
         })
       )
 
-      // Polite delay between batches
       if (i + batchSize < eligibleProducts.length) {
-        await new Promise((r) => setTimeout(r, 200))
+        await new Promise((r) => setTimeout(r, 150))
       }
     }
 
     // 4. If live mode (not dryRun), apply updates to Supabase
     if (!dryRun) {
-      const itemsToUpdate = new Map<number, { price?: number; stock?: number; features?: string[] }>()
+      const itemsToUpdate = new Map<
+        number,
+        { price?: number; stock?: number; features?: string[]; image?: string; swatch_images?: string[] }
+      >()
 
-      // Accumulate price changes
       for (const p of priceUpdates) {
         const cur = itemsToUpdate.get(p.id) || {}
         cur.price = p.newPrice
         itemsToUpdate.set(p.id, cur)
       }
 
-      // Accumulate stock changes
       for (const s of stockUpdates) {
         const cur = itemsToUpdate.get(s.id) || {}
         cur.stock = s.newStock
         itemsToUpdate.set(s.id, cur)
       }
 
-      // Accumulate removed products (mark out of stock & tag unlisted)
+      for (const [id, imgPatch] of Array.from(imagePatches.entries())) {
+        const cur = itemsToUpdate.get(id) || {}
+        if (imgPatch.image) cur.image = imgPatch.image
+        if (imgPatch.swatch_images) cur.swatch_images = imgPatch.swatch_images
+        itemsToUpdate.set(id, cur)
+      }
+
       for (const r of removedProducts) {
         const orig = dbProducts.find((p) => p.id === r.id)
         const rawFeats: string[] = Array.isArray(orig?.features) ? orig.features : []
@@ -487,43 +611,52 @@ export async function synchronizeOriginCatalog(options: {
         itemsToUpdate.set(r.id, cur)
       }
 
-      // Execute updates
-      for (const [id, patch] of Array.from(itemsToUpdate.entries())) {
-        await supabase
-          .from("products")
-          .update({
-            ...(patch.price !== undefined ? { price: patch.price } : {}),
-            ...(patch.stock !== undefined ? { stock: patch.stock } : {}),
-            ...(patch.features ? { features: patch.features } : {}),
-            updated_at: new Date().toISOString(),
+      const entries = Array.from(itemsToUpdate.entries())
+      const updateBatchSize = 20
+      for (let i = 0; i < entries.length; i += updateBatchSize) {
+        const chunk = entries.slice(i, i + updateBatchSize)
+        await Promise.all(
+          chunk.map(([id, patch]) =>
+            supabase
+              .from("products")
+              .update({
+                ...(patch.price !== undefined ? { price: patch.price } : {}),
+                ...(patch.stock !== undefined ? { stock: patch.stock } : {}),
+                ...(patch.features ? { features: patch.features } : {}),
+                ...(patch.image ? { image: patch.image } : {}),
+                ...(patch.swatch_images ? { swatch_images: patch.swatch_images } : {}),
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", id)
+          )
+        )
+      }
+
+      // Log audit trail & revalidate on final batch
+      if (!hasMore) {
+        try {
+          await logAuditEvent({
+            module: "inventory",
+            action: "stock_adjusted",
+            record_id: "origin-sync",
+            record_number: originFilter,
+            description: `Origin Sync (${originFilter}): scanned ${totalEligible} origin products (batch ${offset + 1}-${nextOffset}: ${priceUpdates.length} price updates, ${markedInStock} in-stock, ${markedOutOfStock} out-of-stock, ${imagesMigrated} images stored).`,
+            user_email: options.userEmail,
+            user_name: options.userName,
+            branch_id: options.branchId,
+            branch_name: options.branchName,
           })
-          .eq("id", id)
-      }
+        } catch (auditErr) {
+          console.warn("Could not write audit log for origin sync:", auditErr)
+        }
 
-      // Log audit trail
-      try {
-        await logAuditEvent({
-          module: "inventory",
-          action: "stock_adjusted",
-          record_id: "origin-sync",
-          record_number: originFilter,
-          description: `Origin Sync (${originFilter}): updated ${priceUpdates.length} prices, ${markedInStock} in-stock, ${markedOutOfStock} out-of-stock across ${eligibleProducts.length} origin products.`,
-          user_email: options.userEmail,
-          user_name: options.userName,
-          branch_id: options.branchId,
-          branch_name: options.branchName,
-        })
-      } catch (auditErr) {
-        console.warn("Could not write audit log for origin sync:", auditErr)
+        try {
+          revalidatePath("/admin/products")
+          revalidatePath("/admin/inventory")
+          revalidatePath("/shop")
+          revalidatePath("/")
+        } catch {}
       }
-
-      // Revalidate cache
-      try {
-        revalidatePath("/admin/products")
-        revalidatePath("/admin/inventory")
-        revalidatePath("/shop")
-        revalidatePath("/")
-      } catch {}
     }
 
     return {
@@ -532,6 +665,7 @@ export async function synchronizeOriginCatalog(options: {
       originFilter,
       summary: {
         totalInDatabase: dbProducts.length,
+        totalEligible,
         scanned: eligibleProducts.length,
         matchedWithOrigin: eligibleProducts.length,
         pricesUpdated: priceUpdates.length,
@@ -539,7 +673,15 @@ export async function synchronizeOriginCatalog(options: {
         markedInStock,
         markedOutOfStock,
         removedFromOrigin: removedProducts.length,
+        imagesMigrated,
         unchanged: unchangedProducts.length,
+      },
+      pagination: {
+        offset,
+        batchLimit,
+        totalEligible,
+        nextOffset,
+        hasMore,
       },
       priceUpdates,
       stockUpdates,
@@ -555,6 +697,7 @@ export async function synchronizeOriginCatalog(options: {
       originFilter,
       summary: {
         totalInDatabase: 0,
+        totalEligible: 0,
         scanned: 0,
         matchedWithOrigin: 0,
         pricesUpdated: 0,
@@ -562,6 +705,7 @@ export async function synchronizeOriginCatalog(options: {
         markedInStock: 0,
         markedOutOfStock: 0,
         removedFromOrigin: 0,
+        imagesMigrated: 0,
         unchanged: 0,
       },
       priceUpdates: [],

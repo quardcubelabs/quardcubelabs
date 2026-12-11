@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
 import { cn } from "@/lib/utils"
 import AdminLoading from "@/components/admin/admin-loading"
+import { AdminPagination } from "@/components/admin"
 import { Plus, Search, Edit, Trash2, Briefcase, Eye, CheckCircle, XCircle, Clock, Layers, Sparkles, ExternalLink, ShieldCheck, Tag } from "lucide-react"
 import { getServices, createService, updateService, deleteService } from "@/lib/services-actions"
 import type { Service } from "@/types/database"
@@ -47,6 +48,8 @@ export default function ServicesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { toast } = useToast()
 
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [formData, setFormData] = useState<ServiceFormData>({
     title: "",
     description: "",
@@ -215,6 +218,8 @@ export default function ServicesPage() {
 
   const categories = Array.from(new Set(services.map(s => s.category).filter(Boolean)))
 
+  useEffect(() => { setCurrentPage(1) }, [searchQuery, statusFilter, categoryFilter])
+
   const filteredServices = services.filter(service => {
     const matchesSearch = searchQuery === "" ||
       service.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -226,6 +231,9 @@ export default function ServicesPage() {
 
     return matchesSearch && matchesStatus && matchesCategory
   })
+
+  const totalPages = Math.ceil(filteredServices.length / ITEMS_PER_PAGE) || 1
+  const paginatedServices = filteredServices.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -420,6 +428,8 @@ export default function ServicesPage() {
       </Card>
 
       {/* 4. Services Table */}
+      {filteredServices.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredServices.length} />)}
+
       {filteredServices.length === 0 ? (
         <div className={cn(
           "rounded-2xl border-2 border-dashed p-12 text-center",
@@ -457,7 +467,7 @@ export default function ServicesPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", isDark ? "divide-slate-800/80" : "divide-slate-100")}>
-                {filteredServices.map((service) => (
+                {paginatedServices.map((service) => (
                   <tr 
                     key={service.id} 
                     className={cn("transition-colors duration-150 cursor-pointer group", isDark ? "hover:bg-teal/30 hover:text-white" : "hover:bg-teal/50 hover:text-navy")}
@@ -483,7 +493,7 @@ export default function ServicesPage() {
                       </Badge>
                     </td>
                     <td className={cn("py-2.5 sm:py-3.5 px-2 sm:px-4 font-black text-xs sm:text-sm hidden md:table-cell", isDark ? "text-white" : "text-navy")}>
-                      {service.price_range || "—"}
+                      {service.price_range || "â€”"}
                     </td>
                     <td className={cn("py-2.5 sm:py-3.5 px-2 sm:px-4 font-semibold text-xs hidden lg:table-cell", isDark ? "text-slate-300" : "text-navy/70")}>
                       {service.features?.length || 0} feature(s)
@@ -564,7 +574,7 @@ export default function ServicesPage() {
                       </Badge>
                     </div>
                     <p className={cn("text-xs sm:text-sm font-medium mt-1", isDark ? "text-teal-400/80" : "text-navy/70")}>
-                      Service ID: #{viewingService.id.slice(0, 12)} • Order Index: {viewingService.order_index ?? 0}
+                      Service ID: #{viewingService.id.slice(0, 12)} â€¢ Order Index: {viewingService.order_index ?? 0}
                     </p>
                   </div>
                 </div>
@@ -963,3 +973,5 @@ export default function ServicesPage() {
     </div>
   )
 }
+
+

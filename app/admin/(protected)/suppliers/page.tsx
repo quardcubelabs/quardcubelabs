@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { getSuppliers, createSupplier, deleteSupplier } from "@/lib/supplier-actions"
 import { Supplier } from "@/lib/erp/types"
@@ -38,6 +38,8 @@ export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [statusFilter, setStatusFilter] = useState("all")
 
   // Create Modal State
@@ -171,6 +173,9 @@ export default function SuppliersPage() {
     }
     return true
   })
+
+  const totalPages = Math.ceil(filteredSuppliers.length / ITEMS_PER_PAGE) || 1
+  const paginatedSuppliers = filteredSuppliers.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   if (isLoading) return <AdminLoading />
 
@@ -348,7 +353,7 @@ export default function SuppliersPage() {
                   </td>
                 </tr>
               ) : (
-                filteredSuppliers.map(s => (
+                paginatedSuppliers.map(s => (
                   <tr
                     key={s.id}
                     className={cn(
@@ -382,7 +387,7 @@ export default function SuppliersPage() {
                       </Badge>
                     </td>
                     <td className="py-2.5 sm:py-3.5 md:py-4 px-2 sm:px-3 md:px-4 font-mono text-xs font-semibold whitespace-nowrap hidden xl:table-cell">
-                      <p>{s.tin_number ? `TIN: ${s.tin_number}` : "—"}</p>
+                      <p>{s.tin_number ? `TIN: ${s.tin_number}` : "â€”"}</p>
                       {s.vat_number && <p className="text-[11px] text-slate-400">VRN: {s.vat_number}</p>}
                     </td>
                     <td className="py-2.5 sm:py-3.5 md:py-4 px-2 sm:px-3 md:px-4 text-right font-mono font-black text-xs sm:text-sm whitespace-nowrap">
@@ -431,6 +436,7 @@ export default function SuppliersPage() {
             </tbody>
           </table>
         </div>
+        {filteredSuppliers.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredSuppliers.length} />)}
       </Card>
 
       {/* 5. CREATE SUPPLIER MODAL */}
@@ -637,3 +643,4 @@ export default function SuppliersPage() {
     </div>
   )
 }
+

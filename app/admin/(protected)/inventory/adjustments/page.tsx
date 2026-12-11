@@ -457,8 +457,7 @@ export default function StockAdjustmentsPage() {
             totalPages={Math.ceil(filteredAdjustments.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredAdjustments.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

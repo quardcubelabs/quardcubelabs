@@ -241,6 +241,12 @@ export async function proxy(request: NextRequest) {
       return applySecurityHeaders(NextResponse.rewrite(url))
     }
 
+    // Allow API routes on the admin subdomain (admin endpoints are already verified above;
+    // other /api/* handlers perform their own verifyAdminSession() checks and return JSON)
+    if (pathname.startsWith("/api/")) {
+      return applySecurityHeaders(NextResponse.next())
+    }
+
     // Consumer e-commerce pages (e.g. /shop, /about, /cart) are not found on the admin subdomain
     url.pathname = "/not-found"
     return applySecurityHeaders(NextResponse.rewrite(url, { status: 404 }))

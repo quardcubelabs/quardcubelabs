@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
@@ -60,6 +60,7 @@ import {
   getApplicationStats 
 } from "@/lib/applications-actions"
 import AdminLoading from "@/components/admin/admin-loading"
+import { AdminPagination } from "@/components/admin"
 import type { Application } from "@/types/database"
 
 interface ApplicationWithPosition extends Application {
@@ -110,6 +111,8 @@ export default function ApplicationsManagement() {
   const [interviewNotes, setInterviewNotes] = useState("")
   const [newStatus, setNewStatus] = useState<Application['status']>("reviewing")
   const [statusNotes, setStatusNotes] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
 
   const { toast } = useToast()
 
@@ -205,6 +208,9 @@ export default function ApplicationsManagement() {
       setIsSubmitting(false)
     }
   }
+
+  const totalPages = Math.ceil(filteredApplications.length / ITEMS_PER_PAGE) || 1
+  const paginatedApplications = filteredApplications.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   const handleScheduleInterview = async () => {
     if (!selectedApplication || !interviewDate) return
@@ -566,7 +572,9 @@ export default function ApplicationsManagement() {
                   </td>
                 </tr>
               ))}
-              {filteredApplications.length === 0 && (
+              {filteredApplications.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredApplications.length} />)}
+
+      {filteredApplications.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-navy/60 dark:text-slate-400">
                     <Users className="h-10 w-10 mx-auto mb-3 opacity-40" />
@@ -905,3 +913,4 @@ export default function ApplicationsManagement() {
     </div>
   )
 }
+

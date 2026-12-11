@@ -541,21 +541,16 @@ export default function ProductDetail({ product, relatedProducts }: ProductDetai
               </div>
             </div>
 
-            <div className="mb-6">
-              <div className="flex items-center">
-                {product.stock > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black tracking-wide uppercase bg-navy text-white border border-navy/40 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    In Stock
-                  </span>
-                ) : (
+            {product.stock <= 0 && (
+              <div className="mb-6">
+                <div className="flex items-center">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black tracking-wide uppercase bg-brand-red text-white border border-brand-red/40 shadow-xs">
                     <span className="w-2 h-2 rounded-full bg-white/80" />
                     Out of Stock
                   </span>
-                )}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex flex-col space-y-4 mb-6 sm:mb-8">
               {/* Quantity and Price Section */}
@@ -832,12 +827,12 @@ export default function ProductDetail({ product, relatedProducts }: ProductDetai
           <div className="mt-16 sm:mt-24">
             <h2 className="text-xl sm:text-2xl font-bold mb-6 sm:mb-8">Related Products</h2>
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
-              {relatedProducts.map((relatedProduct) => (
+              {relatedProducts.map((relatedProduct, index) => (
                 <motion.div
                   key={relatedProduct.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: relatedProduct.id * 0.05 }}
+                  transition={{ duration: 0.3, delay: index * 0.05 }}
                 >
                   <ProductCard product={relatedProduct} />
                 </motion.div>

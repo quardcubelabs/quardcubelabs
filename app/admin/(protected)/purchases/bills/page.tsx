@@ -528,8 +528,7 @@ export default function SupplierBillsPage() {
             totalPages={Math.ceil(filteredBills.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredBills.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

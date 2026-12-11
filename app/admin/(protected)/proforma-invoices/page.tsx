@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { cn } from "@/lib/utils"
 import { 
@@ -67,6 +67,8 @@ export default function ProformaInvoicesPage() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [activeTab, setActiveTab] = useState("all")
 
   // Create Modal State
@@ -386,6 +388,8 @@ export default function ProformaInvoicesPage() {
     return true
   })
 
+  const totalPages = Math.ceil(filteredProformas.length / ITEMS_PER_PAGE) || 1
+  const paginatedProformas = filteredProformas.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const getStatusColor = (status: string) => {
     switch (status) {
       case "converted":
@@ -584,7 +588,9 @@ export default function ProformaInvoicesPage() {
       </Card>
 
       {/* 5. Proforma Records Table */}
-          {filteredProformas.length === 0 ? (
+          {filteredProformas.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredProformas.length} />)}
+
+      {filteredProformas.length === 0 ? (
             <div className={cn(
               "rounded-2xl sm:rounded-3xl p-12 text-center shadow-lg",
               isDark ? "bg-[#060a22]/90 border-none" : "border-2 bg-white border-navy/20"
@@ -613,7 +619,7 @@ export default function ProformaInvoicesPage() {
                     </tr>
                   </thead>
                   <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
-                    {filteredProformas.map((p) => (
+                    {paginatedProformas.map((p) => (
                       <tr
                         key={p.id}
                         className={cn(
@@ -1038,7 +1044,7 @@ export default function ProformaInvoicesPage() {
                     </div>
                     <p className={cn("text-xs sm:text-sm font-medium mt-1", isDark ? "text-teal-400/80" : "text-navy/70")}>
                       Issued on {new Date(previewProforma.created_at).toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" })}
-                      {previewProforma.valid_until && ` • Valid until ${new Date(previewProforma.valid_until).toLocaleDateString()}`}
+                      {previewProforma.valid_until && ` â€¢ Valid until ${new Date(previewProforma.valid_until).toLocaleDateString()}`}
                     </p>
                   </div>
                 </div>
@@ -1271,3 +1277,5 @@ export default function ProformaInvoicesPage() {
     </div>
   )
 }
+
+

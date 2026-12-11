@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
               rawPrice: prod.rawPrice,
               catalogPrice: prod.price,
               category: prod.category,
-              image: prod.image,
+              image: res.image || prod.image,
             })
           }
         } catch (dbErr) {

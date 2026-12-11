@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { cn } from "@/lib/utils"
 import { 
@@ -82,6 +82,8 @@ export default function ReceiptsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [methodFilter, setMethodFilter] = useState("all")
   const [activeTab, setActiveTab] = useState("all")
 
@@ -391,6 +393,8 @@ export default function ReceiptsPage() {
     return true
   })
 
+  const totalPages = Math.ceil(filteredReceipts.length / ITEMS_PER_PAGE) || 1
+  const paginatedReceipts = filteredReceipts.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const getStatusColor = (status: string) => {
     switch (status) {
       case "issued":
@@ -583,6 +587,8 @@ export default function ReceiptsPage() {
       </Card>
 
       {/* 5. Receipts Records Table */}
+      {filteredReceipts.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredReceipts.length} />)}
+
       {filteredReceipts.length === 0 ? (
         <div className={cn(
           "rounded-2xl sm:rounded-3xl p-12 text-center shadow-lg",
@@ -614,7 +620,7 @@ export default function ReceiptsPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
-                {filteredReceipts.map((r) => (
+                {paginatedReceipts.map((r) => (
                   <tr
                     key={r.id}
                     className={cn(
@@ -785,7 +791,7 @@ export default function ReceiptsPage() {
                   <SelectContent>
                     {orders.map(o => (
                       <SelectItem key={o.id} value={o.id}>
-                        #{o.order_number || o.id.slice(0, 8)} — {o.customerName} (TZS {Number(o.total || 0).toLocaleString()})
+                        #{o.order_number || o.id.slice(0, 8)} â€” {o.customerName} (TZS {Number(o.total || 0).toLocaleString()})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -801,7 +807,7 @@ export default function ReceiptsPage() {
                   <SelectContent>
                     {invoices.map(inv => (
                       <SelectItem key={inv.id} value={inv.id}>
-                        #{inv.invoice_number} — {inv.customer_name} (TZS {Number(inv.total).toLocaleString()})
+                        #{inv.invoice_number} â€” {inv.customer_name} (TZS {Number(inv.total).toLocaleString()})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -956,7 +962,7 @@ export default function ReceiptsPage() {
                   <div className={cn("w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm border", isDark ? "bg-navy text-teal border-teal/30" : "bg-teal text-navy border-teal/40")}>
                     <Printer className={cn("h-4 w-4", isDark ? "text-teal" : "text-navy")} />
                   </div>
-                  Official QLABS Receipt — #{previewReceipt?.receipt_number}
+                  Official QLABS Receipt â€” #{previewReceipt?.receipt_number}
                 </DialogTitle>
                 <DialogDescription className={cn("text-xs", isDark ? "text-slate-300" : "text-navy/70")}>
                   Authenticated payment voucher with computerized corporate stamp and verification QR code.
@@ -1059,7 +1065,7 @@ export default function ReceiptsPage() {
               isDark ? "bg-teal/15 border border-teal/40 text-white" : "bg-teal/15 border-2 border-navy text-navy"
             )}>
               <div className="font-bold">Receipt #{receiptToDelete.receipt_number}</div>
-              <div className="text-[11px] opacity-75">{receiptToDelete.customer_name} • TZS {receiptToDelete.amount_paid.toLocaleString()}</div>
+              <div className="text-[11px] opacity-75">{receiptToDelete.customer_name} â€¢ TZS {receiptToDelete.amount_paid.toLocaleString()}</div>
             </div>
           )}
 
@@ -1082,3 +1088,5 @@ export default function ReceiptsPage() {
     </div>
   )
 }
+
+

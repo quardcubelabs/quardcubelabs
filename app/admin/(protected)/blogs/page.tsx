@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
 import { cn } from "@/lib/utils"
 import AdminLoading from "@/components/admin/admin-loading"
+import { AdminPagination } from "@/components/admin"
 import { Plus, Edit, Trash2, Search, Filter, Eye, PenTool, Calendar, ExternalLink, FileText, BarChart3, Clock, CheckCircle } from "lucide-react"
 import {
   Dialog,
@@ -61,6 +62,8 @@ export default function BlogsManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [categoryFilter, setCategoryFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const { toast } = useToast()
 
   const [formData, setFormData] = useState<BlogFormData>({
@@ -218,6 +221,9 @@ export default function BlogsManagement() {
     })
     setIsEditDialogOpen(true)
   }
+
+  const totalPages = Math.ceil(filteredBlogs.length / ITEMS_PER_PAGE) || 1
+  const paginatedBlogs = filteredBlogs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   const getStatusBadgeVariant = (status: string) => {
     switch (status) {
@@ -630,7 +636,7 @@ export default function BlogsManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-navy/10 dark:divide-teal/15">
-              {filteredBlogs.map((blog) => (
+              {paginatedBlogs.map((blog) => (
                 <tr key={blog.id} className={cn("transition-colors duration-150 cursor-pointer", isDark ? "hover:bg-teal/30 hover:text-white" : "hover:bg-teal/50 hover:text-navy")}>
                   <td className="px-2 sm:px-4 py-2 sm:py-3 max-w-[150px] sm:max-w-none">
                     <div className="flex items-center gap-2 sm:gap-3">
@@ -701,6 +707,8 @@ export default function BlogsManagement() {
           </table>
         </div>
       </Card>
+
+      {filteredBlogs.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredBlogs.length} />)}
 
       {filteredBlogs.length === 0 && (
         <Card className={cn("rounded-2xl transition-all duration-300", isDark ? "bg-[#0a1033] border-none text-white" : "bg-white border-2 border-navy/20 text-navy")}>
@@ -933,3 +941,4 @@ export default function BlogsManagement() {
     </div>
   )
 }
+

@@ -529,8 +529,7 @@ export default function ChartOfAccountsPage() {
             totalPages={Math.ceil(filteredAccounts.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredAccounts.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

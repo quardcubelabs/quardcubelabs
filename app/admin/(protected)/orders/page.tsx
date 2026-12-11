@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -11,7 +11,7 @@ import { getAllOrders, adminUpdateOrderStatus, adminDeleteOrder } from "@/lib/ad
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
 import { cn } from "@/lib/utils"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { Eye, Edit, Trash2, User, Mail, MapPin, Phone, Search, Package, DollarSign, Clock, CheckCircle, RefreshCw, ShoppingCart, Receipt, XCircle, Printer, Boxes, ShieldCheck } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -53,6 +53,8 @@ export default function AdminOrdersPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [activeTab, setActiveTab] = useState("all")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const { toast } = useToast()
 
   const tabs = [
@@ -153,6 +155,8 @@ export default function AdminOrdersPage() {
     }
   }
 
+  useEffect(() => { setCurrentPage(1) }, [searchQuery, statusFilter, activeTab])
+
   const filteredOrders = orders.filter(order => {
     const matchesSearch = 
       (order.order_number?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
@@ -171,6 +175,8 @@ export default function AdminOrdersPage() {
   const processingOrders = orders.filter(o => o.status === "processing").length
   const completedOrders = orders.filter(o => o.status === "completed").length
   const totalRevenue = orders.filter(o => o.status !== "cancelled").reduce((sum, order) => sum + (Number(order.total) || 0), 0)
+  const totalPages = Math.ceil(filteredOrders.length / ITEMS_PER_PAGE) || 1
+  const paginatedOrders = filteredOrders.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   const formatStatNumber = (num: number) => {
     const n = Number(num) || 0
@@ -369,7 +375,7 @@ export default function AdminOrdersPage() {
         </div>
       </Card>
 
-      {filteredOrders.length === 0 ? (
+      {paginatedOrders.length === 0 ? (
         <div className={cn(
           "rounded-2xl p-12 text-center",
           isDark ? "border-none bg-[#0a1033]/50 text-slate-300" : "border-2 border-dashed border-navy/20 bg-white/50 text-navy"
@@ -397,7 +403,7 @@ export default function AdminOrdersPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", isDark ? "divide-slate-800/80" : "divide-slate-100")}>
-                {filteredOrders.map((order) => (
+                {paginatedOrders.map((order) => (
                   <tr
                     key={order.id}
                     className={cn(
@@ -514,6 +520,7 @@ export default function AdminOrdersPage() {
               </tbody>
             </table>
           </div>
+          <AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredOrders.length} />
         </Card>
       )}
 
@@ -793,3 +800,5 @@ export default function AdminOrdersPage() {
     </div>
   )
 }
+
+

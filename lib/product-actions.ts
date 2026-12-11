@@ -43,6 +43,8 @@ function mapDbRowToProduct(row: any): Product {
           else if (urlStr.includes("epiccomputers")) sourceDomain = "epiccomputers.co.tz"
           else if (urlStr.includes("laptopcitystore")) sourceDomain = "laptopcitystore.co.tz"
         }
+      } else if (f.startsWith("__source_domain:")) {
+        sourceDomain = f.replace(/^__source_domain:/, "").replace(/__$/, "").trim().toLowerCase()
       } else if (f.startsWith("__epic_url:")) {
         epicUrl = f.replace(/^__epic_url:/, "").replace(/__$/, "").trim()
         sourceDomain = "epiccomputers.co.tz"
@@ -304,6 +306,34 @@ export async function getProductsByCategory(
     return all
   }
   return all.filter((p) => !p.notOnEpic)
+}
+
+/**
+ * Fetch a small set of related products in the same category without loading the full category.
+ */
+export async function getRelatedProducts(
+  category: string,
+  excludeProductId: number,
+  limit: number = 4
+): Promise<Product[]> {
+  const supabase = createServerClient()
+  const { data, error } = await supabase
+    .from("products")
+    .select("*")
+    .eq("category", category)
+    .neq("id", excludeProductId)
+    .order("id", { ascending: false })
+    .limit(limit * 4)
+
+  if (error) {
+    console.error(`Error fetching related products for ${category}:`, error)
+    return []
+  }
+
+  return (data || [])
+    .map(mapDbRowToProduct)
+    .filter((p) => !p.notOnEpic)
+    .slice(0, limit)
 }
 
 // Get all categories

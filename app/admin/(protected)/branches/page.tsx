@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { getBranches, createBranch, updateBranch, toggleBranchStatus, deleteBranch } from "@/lib/branch-actions"
 import { Branch, StaffMember } from "@/lib/erp/types"
@@ -75,6 +75,8 @@ export default function BranchesPage() {
   const [staffList, setStaffList] = useState<StaffMember[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [statusFilter, setStatusFilter] = useState("all")
 
   // Create & Edit Modal State
@@ -282,6 +284,9 @@ export default function BranchesPage() {
     return matchesSearch && matchesStatus
   })
 
+  const totalPages = Math.ceil(filteredBranches.length / ITEMS_PER_PAGE) || 1
+  const paginatedBranches = filteredBranches.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+
   // KPI calculations
   const totalLocations = branches.length
   const activeLocations = branches.filter(b => b.is_active).length
@@ -459,7 +464,7 @@ export default function BranchesPage() {
                   </td>
                 </tr>
               ) : (
-                filteredBranches.map((b) => (
+                paginatedBranches.map((b) => (
                   <tr key={b.id} className={cn("transition-colors", isDark ? "hover:bg-teal/20 text-slate-200" : "hover:bg-teal/40 text-navy")}>
                     <td className="py-2.5 sm:py-3.5 md:py-4 px-2 sm:px-4 md:px-6">
                       <div className="flex items-center gap-2 sm:gap-3">
@@ -563,6 +568,7 @@ export default function BranchesPage() {
             </tbody>
           </table>
         </div>
+        {filteredBranches.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredBranches.length} />)}
       </Card>
 
       {/* 5. ADD / EDIT BRANCH MODAL */}
@@ -792,3 +798,4 @@ export default function BranchesPage() {
     </div>
   )
 }
+

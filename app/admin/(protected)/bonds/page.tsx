@@ -966,8 +966,7 @@ export default function AdminBondsPage() {
                 totalPages={Math.ceil(filteredBonds.length / itemsPerPage)}
                 onPageChange={setCurrentPage}
                 totalItems={filteredBonds.length}
-                itemsPerPage={itemsPerPage}
-              />
+/>
             </div>
           </div>
         </TabsContent>

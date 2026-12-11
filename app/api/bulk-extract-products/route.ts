@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import * as cheerio from 'cheerio'
 import { verifyAdminSession } from '@/lib/admin-auth'
+import { ingestProductImages, isSupabaseProductImageUrl } from '@/lib/product-image-storage'
 import {
   EPIC_BASE_URL,
   EPIC_SHOP_URL,
@@ -282,14 +283,14 @@ export async function POST(request: NextRequest) {
     let skippedCount = 0
     const saveErrors: string[] = []
 
-    // Get existing products with id, name, and price
+    // Get existing products with id, name, price, and image
     const { data: existingProducts } = await supabase
       .from('products')
-      .select('id, name, price')
+      .select('id, name, price, image')
 
-    const existingMap = new Map<string, { id: number; price: number }>()
+    const existingMap = new Map<string, { id: number; price: number; image?: string }>()
       ; (existingProducts || []).forEach((p) => {
-        existingMap.set(p.name.toLowerCase().trim(), { id: p.id, price: Number(p.price) || 0 })
+        existingMap.set(p.name.toLowerCase().trim(), { id: p.id, price: Number(p.price) || 0, image: p.image || '' })
       })
 
     // Get categories
@@ -303,12 +304,24 @@ export async function POST(request: NextRequest) {
 
       // If product exists
       if (existing) {
-        if (updateExisting && existing.price !== product.price && product.price > 0) {
-          // Update product price & stock in DB
+        const needsImageMigration = !isSupabaseProductImageUrl(existing.image)
+        const priceChanged = updateExisting && existing.price !== product.price && product.price > 0
+        if (priceChanged || needsImageMigration) {
+          const ingested = needsImageMigration
+            ? await ingestProductImages({
+                mainImage: product.mainImage,
+                swatchImages: product.swatchImages,
+                refererUrl: product.sourceUrl,
+                supabase,
+              })
+            : null
+
           const { error: updateError } = await supabase
             .from('products')
             .update({
-              price: product.price,
+              ...(priceChanged ? { price: product.price } : {}),
+              ...(ingested?.mainImage ? { image: ingested.mainImage } : {}),
+              ...(ingested?.swatchImages?.length ? { swatch_images: ingested.swatchImages } : {}),
               stock: product.stock,
               updated_at: new Date().toISOString(),
             })
@@ -360,16 +373,28 @@ export async function POST(request: NextRequest) {
         matchedCategory = defaultCategory
       }
 
+      const ingested = await ingestProductImages({
+        mainImage: product.mainImage,
+        swatchImages: product.swatchImages,
+        refererUrl: product.sourceUrl,
+        supabase,
+      })
+
+      const productFeatures = [...(product.features || [])]
+      if (product.sourceUrl && !productFeatures.some((f) => f.startsWith('__source_'))) {
+        productFeatures.push(`__source_url:${product.sourceUrl}__`)
+      }
+
       const productData = {
         name: product.name,
         category: matchedCategory,
         price: product.price || 0,
-        image: product.mainImage || '',
+        image: ingested.mainImage || product.mainImage || '',
         description: product.description || '',
-        features: product.features || [],
+        features: productFeatures,
         stock: product.stock || 10,
         rating: 4.5,
-        swatch_images: product.swatchImages || [],
+        swatch_images: ingested.swatchImages.length > 0 ? ingested.swatchImages : (product.swatchImages || []),
       }
 
       const { error: insertError } = await supabase.from('products').insert([productData])

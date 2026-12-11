@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -31,6 +31,9 @@ export default function AdminProjectsPage() {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { toast } = useToast()
+
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
 
   const [formData, setFormData] = useState<ProjectFormData>({
     title: "",
@@ -272,7 +275,7 @@ export default function AdminProjectsPage() {
 
   // Helper to get compact client abbreviation (e.g., "QuardCube Labs" -> "QCL", "Acme Corp" -> "AC")
   const getClientAbbreviation = (client: string) => {
-    if (!client || !client.trim()) return "—"
+    if (!client || !client.trim()) return "â€”"
     const cleaned = client.trim()
     const words = cleaned.split(/[\s-_]+/)
     if (words.length > 1) {
@@ -283,7 +286,7 @@ export default function AdminProjectsPage() {
 
   // Helper to get category abbreviation
   const getCategoryAbbreviation = (cat: string) => {
-    if (!cat) return "—"
+    if (!cat) return "â€”"
     const map: Record<string, string> = {
       'web-app': 'WEB',
       'mobile-app': 'MOB',
@@ -296,6 +299,8 @@ export default function AdminProjectsPage() {
     return map[cat] || cat.toUpperCase().slice(0, 4)
   }
 
+  const totalPages = Math.ceil(filteredProjects.length / ITEMS_PER_PAGE) || 1
+  const paginatedProjects = filteredProjects.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'completed': 
@@ -492,7 +497,7 @@ export default function AdminProjectsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-navy/10 dark:divide-teal/15">
-              {filteredProjects.map((project) => (
+              {paginatedProjects.map((project) => (
                 <tr 
                   key={project.id}
                   className={cn(
@@ -540,7 +545,7 @@ export default function AdminProjectsPage() {
                         {getClientAbbreviation(project.client)}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground text-xs">—</span>
+                      <span className="text-muted-foreground text-xs">â€”</span>
                     )}
                   </td>
 
@@ -591,7 +596,7 @@ export default function AdminProjectsPage() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">â€”</span>
                     )}
                   </td>
 
@@ -646,6 +651,7 @@ export default function AdminProjectsPage() {
                   </td>
                 </tr>
               ))}
+              {filteredProjects.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredProjects.length} />)}
               {filteredProjects.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-navy/60 dark:text-slate-400">
@@ -963,7 +969,7 @@ export default function AdminProjectsPage() {
                       {getStatusBadge(selectedProject.status)}
                     </div>
                     <p className={cn("text-xs sm:text-sm font-medium mt-0.5", isDark ? "text-slate-300" : "text-navy/70")}>
-                      Client: <span className="font-bold">{selectedProject.client || "Internal Project"}</span> • Category: <span className="font-bold capitalize">{selectedProject.category.replace("-", " ")}</span>
+                      Client: <span className="font-bold">{selectedProject.client || "Internal Project"}</span> â€¢ Category: <span className="font-bold capitalize">{selectedProject.category.replace("-", " ")}</span>
                     </p>
                   </div>
                 </div>
@@ -1088,11 +1094,11 @@ export default function AdminProjectsPage() {
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="opacity-70">Start Date</span>
-                        <span className="font-bold">{selectedProject.start_date ? new Date(selectedProject.start_date).toLocaleDateString() : "—"}</span>
+                        <span className="font-bold">{selectedProject.start_date ? new Date(selectedProject.start_date).toLocaleDateString() : "â€”"}</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="opacity-70">Completion Date</span>
-                        <span className="font-bold">{selectedProject.end_date ? new Date(selectedProject.end_date).toLocaleDateString() : "—"}</span>
+                        <span className="font-bold">{selectedProject.end_date ? new Date(selectedProject.end_date).toLocaleDateString() : "â€”"}</span>
                       </div>
                       {selectedProject.budget && selectedProject.budget > 0 && (
                         <div className="flex justify-between items-center border-t border-navy/10 dark:border-teal/20 pt-2 font-bold">
@@ -1132,3 +1138,4 @@ export default function AdminProjectsPage() {
     </div>
   )
 }
+

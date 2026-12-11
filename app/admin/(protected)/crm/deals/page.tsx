@@ -533,8 +533,7 @@ export default function DealsPipelinePage() {
             totalPages={Math.ceil(filteredDeals.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredDeals.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 

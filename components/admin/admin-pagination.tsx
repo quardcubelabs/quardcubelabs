@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import React from "react"
 import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react"
@@ -11,37 +11,23 @@ interface AdminPaginationProps {
   totalItems?: number
   onPageChange: (page: number) => void
   pageSize?: number
-  itemsPerPage?: number
   className?: string
-  scrollTargetId?: string
 }
 
 export function AdminPagination({
   currentPage,
   totalPages,
-  totalItems,
   onPageChange,
-  pageSize = 20,
-  itemsPerPage,
   className,
-  scrollTargetId,
 }: AdminPaginationProps) {
   const { isDark } = useAdminTheme()
 
   if (totalPages <= 1) return null
 
   const goToPage = (page: number) => {
-    const target = Math.max(1, Math.min(totalPages, page))
-    onPageChange(target)
-    if (scrollTargetId) {
-      const el = document.getElementById(scrollTargetId)
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" })
-      }
-    }
+    onPageChange(Math.max(1, Math.min(totalPages, page)))
   }
 
-  // Calculate page numbers with ellipsis (up to 7 items)
   const pageNumbers: (number | string)[] = []
   if (totalPages <= 7) {
     for (let i = 1; i <= totalPages; i++) pageNumbers.push(i)
@@ -56,116 +42,84 @@ export function AdminPagination({
   }
 
   const circleButton = cn(
-    "w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer",
-    isDark
-      ? "text-slate-200 hover:bg-teal-500/20 hover:text-teal-300"
-      : "text-navy hover:bg-teal/30 hover:text-navy"
+    "w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-navy/20 bg-white text-navy hover:bg-navy/10 disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center justify-center p-0 flex-shrink-0 cursor-pointer"
   )
 
   return (
-    <div className={cn("mt-6 flex justify-center", className)}>
-      <div
-        className={cn(
-          "inline-flex items-center gap-1 sm:gap-1.5 flex-wrap justify-center p-1.5 sm:p-2 rounded-full border-2 shadow-sm max-w-full",
-          isDark
-            ? "bg-[#0a1033] border-teal/20 text-white"
-            : "bg-white border-navy/20 text-navy"
-        )}
-      >
-        {/* First Page */}
+    <div className={cn("mt-8 flex justify-center", className)}>
+      <div className={cn(
+        "inline-flex items-center gap-1 sm:gap-2 flex-wrap justify-center p-2 sm:p-2.5 rounded-full shadow-sm max-w-full border-2",
+        isDark ? "bg-[#0a1033] border-teal/30" : "bg-white border-navy/20"
+      )}>
         <button
           type="button"
           onClick={() => goToPage(1)}
           disabled={currentPage === 1}
           className={circleButton}
-          title="First Page"
+          title="First page"
+          aria-label="First page"
         >
           <ChevronsLeft className="h-4 w-4" />
         </button>
-
-        {/* Prev Page */}
         <button
           type="button"
           onClick={() => goToPage(currentPage - 1)}
           disabled={currentPage === 1}
           className={circleButton}
-          title="Previous Page"
+          title="Previous page"
+          aria-label="Previous page"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
 
-        {/* Number Buttons */}
-        {pageNumbers.map((page, idx) => {
+        {pageNumbers.map((page, index) => {
           if (page === "...") {
             return (
-              <span
-                key={`ellipsis-${idx}`}
-                className={cn(
-                  "px-1.5 text-xs font-bold select-none",
-                  isDark ? "text-slate-500" : "text-navy/40"
-                )}
-              >
+              <span key={`dots-${index}`} className="w-6 sm:w-8 flex items-center justify-center text-xs font-bold text-navy/40 select-none">
                 ...
               </span>
             )
           }
-
-          const pageNum = page as number
-          const isActive = pageNum === currentPage
-
+          const isActive = page === currentPage
           return (
             <button
-              key={pageNum}
+              key={page}
               type="button"
-              onClick={() => goToPage(pageNum)}
+              onClick={() => goToPage(page as number)}
               className={cn(
-                "min-w-[2rem] sm:min-w-[2.25rem] h-8 sm:h-9 px-2 rounded-full text-xs font-black transition-all cursor-pointer",
+                "w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold p-0 transition-all flex-shrink-0 cursor-pointer",
                 isActive
-                  ? isDark
-                    ? "bg-teal-400 text-navy shadow-sm ring-2 ring-teal-400/30"
-                    : "bg-navy text-white shadow-sm ring-2 ring-navy/20"
+                  ? cn("bg-navy text-white shadow-md scale-105", isDark && "ring-2 ring-teal/60")
                   : isDark
-                    ? "text-slate-300 hover:bg-white/10"
-                    : "text-navy hover:bg-teal/30"
+                    ? "border border-teal/30 text-white hover:bg-teal/20"
+                    : "border border-navy/20 text-navy hover:bg-teal/20"
               )}
             >
-              {pageNum}
+              {page}
             </button>
           )
         })}
 
-        {/* Next Page */}
         <button
           type="button"
           onClick={() => goToPage(currentPage + 1)}
           disabled={currentPage === totalPages}
           className={circleButton}
-          title="Next Page"
+          title="Next page"
+          aria-label="Next page"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
-
-        {/* Last Page */}
         <button
           type="button"
           onClick={() => goToPage(totalPages)}
           disabled={currentPage === totalPages}
           className={circleButton}
-          title="Last Page"
+          title="Last page"
+          aria-label="Last page"
         >
           <ChevronsRight className="h-4 w-4" />
         </button>
-
-        {/* Counter Info */}
-        <div
-          className={cn(
-            "hidden sm:block pl-2 pr-1 border-l text-[11px] font-bold",
-            isDark ? "border-teal/20 text-slate-400" : "border-navy/20 text-navy/70"
-          )}
-        >
-          {currentPage} / {totalPages}
-          {typeof totalItems === "number" && ` (${totalItems.toLocaleString()} items)`}
-        </div>
       </div>
     </div>
   )

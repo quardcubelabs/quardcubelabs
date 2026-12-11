@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import Footer from "@/components/footer"
 import ProductDetail from "@/components/shop/product-detail"
-import { getProductById, getProductsByCategory } from "@/lib/product-actions"
+import { getProductById, getRelatedProducts } from "@/lib/product-actions"
 import { getCanonicalSiteUrl } from "@/lib/site-config"
 
 export const dynamic = "force-dynamic"
@@ -157,8 +157,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   }
 
   // Fetch related products (same category, excluding current product)
-  const relatedProducts = await getProductsByCategory(product.category)
-  const filteredRelatedProducts = relatedProducts.filter((p) => p.id !== productId).slice(0, 4)
+  const filteredRelatedProducts = await getRelatedProducts(product.category, productId, 4)
 
   return (
     <main className="min-h-screen bg-teal text-navy relative">

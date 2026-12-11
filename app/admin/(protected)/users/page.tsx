@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -47,6 +47,8 @@ export default function AdminUsersPage() {
   const [selectedUser, setSelectedUser] = useState<AuthUser | null>(null)
   const [userStats, setUserStats] = useState<UserStats | null>(null)
   const { toast } = useToast()
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
 
   // Form states
   const [inviteEmail, setInviteEmail] = useState("")
@@ -123,6 +125,11 @@ export default function AdminUsersPage() {
 
     setFilteredUsers(filtered)
   }, [users, searchTerm, statusFilter])
+
+  useEffect(() => { setCurrentPage(1) }, [searchTerm, statusFilter])
+
+  const totalPages = Math.ceil(filteredUsers.length / ITEMS_PER_PAGE) || 1
+  const paginatedUsers = filteredUsers.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -575,7 +582,7 @@ export default function AdminUsersPage() {
             </tr>
           </thead>
           <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-navy/10")}>
-            {filteredUsers.map((user) => (
+            {paginatedUsers.map((user) => (
               <tr 
                 key={user.id} 
                 className={cn(
@@ -662,6 +669,8 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       </div>
+
+      {filteredUsers.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredUsers.length} />)}
 
       {filteredUsers.length === 0 && (
         <div className="text-center py-12 rounded-2xl border-2 border-dashed border-navy/20 bg-white">
@@ -774,3 +783,4 @@ export default function AdminUsersPage() {
     </div>
   )
 }
+

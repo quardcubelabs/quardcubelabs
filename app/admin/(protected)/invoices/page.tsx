@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState, useRef } from "react"
 import { useRouter } from "next/navigation"
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { Plus, Trash2, FileText, User, Mail, Phone, MapPin, Search, Eye, Printer, Calendar, DollarSign, Clock, AlertCircle, XCircle, CheckCircle, Edit, RefreshCw, ShieldCheck, ExternalLink, Package } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { getAuthUsers, type AuthUser } from "@/lib/auth-users-actions"
@@ -52,6 +52,8 @@ export default function AdminInvoicesPage() {
   const [editStatus, setEditStatus] = useState<AdminInvoice['status']>("draft")
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [activeTab, setActiveTab] = useState("all")
   const { toast } = useToast()
   const [printingInvoice, setPrintingInvoice] = useState<AdminInvoice | null>(null)
@@ -522,6 +524,8 @@ export default function AdminInvoicesPage() {
     )
   }
 
+  const totalPages = Math.ceil(filteredInvoices.length / ITEMS_PER_PAGE) || 1
+  const paginatedInvoices = filteredInvoices.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const invoiceToPrint = printingInvoice || selectedInvoice
 
   return (
@@ -940,6 +944,8 @@ export default function AdminInvoicesPage() {
         </Dialog>
 
       {/* 5. Invoices Table */}
+      {filteredInvoices.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredInvoices.length} />)}
+
       {filteredInvoices.length === 0 ? (
         <div className={cn(
           "rounded-2xl p-12 sm:p-16 text-center shadow-sm",
@@ -967,7 +973,7 @@ export default function AdminInvoicesPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", isDark ? "divide-teal/10" : "divide-slate-100")}>
-                {filteredInvoices.map((invoice) => (
+                {paginatedInvoices.map((invoice) => (
                   <tr
                     key={invoice.id}
                     className={cn(
@@ -1603,3 +1609,5 @@ export default function AdminInvoicesPage() {
     </div>
   )
 }
+
+

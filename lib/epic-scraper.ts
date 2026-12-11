@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import { createClient } from '@supabase/supabase-js'
 import { logAuditEvent } from './audit-actions'
 import { revalidatePath } from 'next/cache'
+import { ingestProductImages } from './product-image-storage'
 
 export const EPIC_BASE_URL = 'https://epiccomputers.co.tz'
 export const EPIC_SHOP_URL = `${EPIC_BASE_URL}/shop-2/`
@@ -1134,35 +1135,52 @@ export async function synchronizeEpicCatalog(options: {
         }
       }
 
-      // 5C: Insert newly discovered products from Epic Computers into DB
+      // 5C: Insert newly discovered products from Epic Computers into DB (with optimized Supabase images)
       if (addedProducts.length > 0) {
-        const insertBatchSize = 20
+        const insertBatchSize = 10
         for (let i = 0; i < addedProducts.length; i += insertBatchSize) {
           const batch = addedProducts.slice(i, i + insertBatchSize)
-          const rowsToInsert = batch.map((item) => {
-            const isRefurb =
-              item.name.toLowerCase().includes('refurbish') ||
-              item.category.toLowerCase().includes('refurbish') ||
-              item.name.toLowerCase().includes('pre-owned') ||
-              item.name.toLowerCase().includes('renewed')
-            const condition = isRefurb ? 'REFURBISHED' : 'NEW'
-            return {
-              name: item.name,
-              category: item.category,
-              price: item.price,
-              image: item.image || '',
-              description: `${item.name}. Genuine commercial product with standard manufacturer warranty.`,
-              features: [
-                `__condition:${condition}__`,
-                condition === 'REFURBISHED'
-                  ? 'Condition: Certified Refurbished (Grade-A Tested)'
-                  : 'Condition: Brand New (Factory Sealed)',
-              ],
-              stock: 10,
-              rating: 4.5,
-              swatch_images: item.image ? [item.image] : [],
-            }
-          })
+          const rowsToInsert = await Promise.all(
+            batch.map(async (item) => {
+              const isRefurb =
+                item.name.toLowerCase().includes('refurbish') ||
+                item.category.toLowerCase().includes('refurbish') ||
+                item.name.toLowerCase().includes('pre-owned') ||
+                item.name.toLowerCase().includes('renewed')
+              const condition = isRefurb ? 'REFURBISHED' : 'NEW'
+              const ingested = await ingestProductImages({
+                mainImage: item.image,
+                swatchImages: item.image ? [item.image] : [],
+                refererUrl: item.epicUrl,
+                supabase,
+              })
+              const storedImage = ingested.mainImage || item.image || ''
+              const storedSwatches =
+                ingested.swatchImages.length > 0
+                  ? ingested.swatchImages
+                  : storedImage
+                    ? [storedImage]
+                    : []
+
+              return {
+                name: item.name,
+                category: item.category,
+                price: item.price,
+                image: storedImage,
+                description: `${item.name}. Genuine commercial product with standard manufacturer warranty.`,
+                features: [
+                  `__condition:${condition}__`,
+                  condition === 'REFURBISHED'
+                    ? 'Condition: Certified Refurbished (Grade-A Tested)'
+                    : 'Condition: Brand New (Factory Sealed)',
+                  ...(item.epicUrl ? [`__source_url:${item.epicUrl}__`] : []),
+                ],
+                stock: 10,
+                rating: 4.5,
+                swatch_images: storedSwatches,
+              }
+            })
+          )
 
           const { error: insertError } = await supabase.from('products').insert(rowsToInsert)
 

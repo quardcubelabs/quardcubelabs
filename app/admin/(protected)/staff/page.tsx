@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { 
   getStaffMembers, 
@@ -69,6 +69,8 @@ export default function StaffPage() {
   const [branches, setBranches] = useState<Branch[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [roleFilter, setRoleFilter] = useState<string>("all")
   const [branchFilter, setBranchFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -330,6 +332,9 @@ export default function StaffPage() {
     return matchesSearch && matchesRole && matchesBranch && matchesStatus
   })
 
+  const totalPages = Math.ceil(filteredStaff.length / ITEMS_PER_PAGE) || 1
+  const paginatedStaff = filteredStaff.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+
   // KPI calculations
   const totalStaff = staffList.length
   const activeStaff = staffList.filter(s => s.status === "active").length
@@ -557,7 +562,7 @@ export default function StaffPage() {
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((s) => {
+                paginatedStaff.map((s) => {
                   const roleMeta = ROLE_CONFIG[s.role] || { label: s.role, color: "text-slate-400 border-slate-500/40", bg: "bg-slate-500/15" }
                   const emailKey = (s.email || "").toLowerCase().trim()
                   const isAuthSynced = !!authStatusMap[emailKey]?.exists
@@ -672,6 +677,7 @@ export default function StaffPage() {
             </tbody>
           </table>
         </div>
+        {filteredStaff.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredStaff.length} />)}
       </Card>
 
       {/* 5. ADD / EDIT STAFF MODAL */}
@@ -1009,7 +1015,7 @@ export default function StaffPage() {
               isDark ? "bg-teal/15 border border-teal/40 text-white" : "bg-teal/15 border-2 border-navy text-navy"
             )}>
               <div className="font-bold">{staffToDelete.full_name} ({staffToDelete.staff_code})</div>
-              <div className="text-[11px] opacity-75">{staffToDelete.email} • {staffToDelete.branch_name}</div>
+              <div className="text-[11px] opacity-75">{staffToDelete.email} â€¢ {staffToDelete.branch_name}</div>
             </div>
           )}
 
@@ -1037,3 +1043,4 @@ export default function StaffPage() {
     </div>
   )
 }
+

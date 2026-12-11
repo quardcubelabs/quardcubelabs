@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState, useRef } from "react"
 import { useReactToPrint } from "react-to-print"
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { 
   Plus, 
   Trash2, 
@@ -81,6 +81,8 @@ export default function AdminQuotationsPage() {
   const printComponentRef = useRef<HTMLDivElement>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
   const [activeTab, setActiveTab] = useState("all")
   const { toast } = useToast()
 
@@ -638,6 +640,8 @@ export default function AdminQuotationsPage() {
   })
 
   // Filter products for modal
+  const totalPages = Math.ceil(filteredQuotations.length / ITEMS_PER_PAGE) || 1
+  const paginatedQuotations = filteredQuotations.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const modalFilteredProducts = products.filter(p => 
     p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
     p.category.toLowerCase().includes(productSearch.toLowerCase())
@@ -1188,7 +1192,7 @@ export default function AdminQuotationsPage() {
                             <SelectContent>
                               {modalFilteredServices.map((service) => (
                                 <SelectItem key={service.id} value={service.id}>
-                                  {service.title} ({service.category}) {service.price_range ? `— ${service.price_range}` : ""}
+                                  {service.title} ({service.category}) {service.price_range ? `â€” ${service.price_range}` : ""}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -1337,7 +1341,7 @@ export default function AdminQuotationsPage() {
                                   <span className="truncate">{item.name}</span>
                                 </div>
                                 <div className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
-                                  TZS {item.price.toLocaleString()} × {item.quantity} = <strong className={isDark ? "text-teal-400" : "text-navy"}>TZS {(item.price * item.quantity).toLocaleString()}</strong>
+                                  TZS {item.price.toLocaleString()} Ã— {item.quantity} = <strong className={isDark ? "text-teal-400" : "text-navy"}>TZS {(item.price * item.quantity).toLocaleString()}</strong>
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -1388,6 +1392,8 @@ export default function AdminQuotationsPage() {
             </Dialog>
 
         {/* 5. Quotations Table */}
+      {filteredQuotations.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredQuotations.length} />)}
+
         {filteredQuotations.length === 0 ? (
           <div className={cn(
             "rounded-2xl sm:rounded-3xl p-12 text-center shadow-lg",
@@ -1417,7 +1423,7 @@ export default function AdminQuotationsPage() {
                   </tr>
                 </thead>
                 <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
-                  {filteredQuotations.map((quote) => (
+                  {paginatedQuotations.map((quote) => (
                     <tr
                       key={quote.id}
                       className={cn(
@@ -1542,7 +1548,7 @@ export default function AdminQuotationsPage() {
                       </div>
                       <p className={cn("text-xs sm:text-sm font-medium mt-1", isDark ? "text-teal-400/80" : "text-navy/70")}>
                         Issued on {new Date(selectedQuotation.created_at).toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" })}
-                        {selectedQuotation.valid_until && ` • Valid until ${new Date(selectedQuotation.valid_until).toLocaleDateString()}`}
+                        {selectedQuotation.valid_until && ` â€¢ Valid until ${new Date(selectedQuotation.valid_until).toLocaleDateString()}`}
                       </p>
                     </div>
                   </div>
@@ -1674,9 +1680,9 @@ export default function AdminQuotationsPage() {
                         Quotation Validity & Terms
                       </h4>
                       <p className="text-xs leading-relaxed opacity-80">
-                        • This estimate is valid for {selectedQuotation.valid_until ? `until ${new Date(selectedQuotation.valid_until).toLocaleDateString()}` : "30 days from issuance"}.
+                        â€¢ This estimate is valid for {selectedQuotation.valid_until ? `until ${new Date(selectedQuotation.valid_until).toLocaleDateString()}` : "30 days from issuance"}.
                         <br />
-                        • A 50% advance deposit is required to initiate execution of the quoted scope.
+                        â€¢ A 50% advance deposit is required to initiate execution of the quoted scope.
                       </p>
                     </Card>
                   </div>
@@ -2084,3 +2090,5 @@ export default function AdminQuotationsPage() {
     </div>
   )
 }
+
+

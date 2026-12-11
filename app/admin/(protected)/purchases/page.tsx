@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { Card, CardContent } from "@/components/ui/card"
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { 
   getPurchaseOrders, 
@@ -55,6 +55,8 @@ export default function PurchaseOrdersPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 20
 
   // Create PO Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -285,7 +287,7 @@ export default function PurchaseOrdersPage() {
     return `TSH ${n.toLocaleString()}`
   }
 
-  const filteredOrders = purchaseOrders.filter(po => {
+  const filteredPOs = purchaseOrders.filter(po => {
     if (statusFilter !== "all" && po.status !== statusFilter) return false
     if (searchQuery) {
       return (
@@ -295,6 +297,10 @@ export default function PurchaseOrdersPage() {
     }
     return true
   })
+
+  useEffect(() => { setCurrentPage(1) }, [searchQuery, statusFilter])
+  const totalPages = Math.ceil(filteredPOs.length / ITEMS_PER_PAGE) || 1
+  const paginatedPOs = filteredPOs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
   if (isLoading) return <AdminLoading />
 
@@ -468,14 +474,14 @@ export default function PurchaseOrdersPage() {
               </tr>
             </thead>
             <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
-              {filteredOrders.length === 0 ? (
+              {filteredPOs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center font-semibold text-navy/60 dark:text-teal-400/80">
                     No purchase orders found matching your filters.
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map(po => (
+                paginatedPOs.map(po => (
                   <tr
                     key={po.id}
                     onClick={() => { setSelectedPo(po); setIsViewPoOpen(true); }}
@@ -514,7 +520,7 @@ export default function PurchaseOrdersPage() {
                       {getPoStatusBadge(po.status)}
                     </td>
                     <td className="py-2 sm:py-2.5 px-2 md:px-3 text-xs font-semibold whitespace-nowrap hidden md:table-cell">
-                      {po.order_date ? new Date(po.order_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "—"}
+                      {po.order_date ? new Date(po.order_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "â€”"}
                     </td>
                     <td className="py-2 sm:py-2.5 px-2 sm:px-3 md:px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1 sm:gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -558,7 +564,8 @@ export default function PurchaseOrdersPage() {
               </tbody>
             </table>
           </div>
-        </Card>
+          {filteredPOs.length > 0 && (<AdminPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredPOs.length} />)}
+      </Card>
 
       {/* 5. CREATE PO MODAL */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
@@ -758,7 +765,7 @@ export default function PurchaseOrdersPage() {
               <div className={cn("w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm border", isDark ? "bg-navy text-teal border-teal/30" : "bg-teal text-navy border-teal/40")}>
                 <PackagePlus className={cn("h-4 w-4", isDark ? "text-teal" : "text-navy")} />
               </div>
-              Goods Receiving Note (GRN) — #{activeGrnPo?.po_number}
+              Goods Receiving Note (GRN) â€” #{activeGrnPo?.po_number}
             </DialogTitle>
             <DialogDescription className="text-xs font-medium text-slate-400">
               Receiving delivered items increments active warehouse inventory stock immediately.
@@ -868,8 +875,8 @@ export default function PurchaseOrdersPage() {
                       {getPoStatusBadge(selectedPo.status)}
                     </div>
                     <p className={cn("text-xs sm:text-sm font-medium mt-1", isDark ? "text-teal-400/80" : "text-navy/70")}>
-                      Issued on {selectedPo.order_date ? new Date(selectedPo.order_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
-                      {(selectedPo.expected_delivery_date || (selectedPo as any).expected_date) && ` • Expected: ${new Date(selectedPo.expected_delivery_date || (selectedPo as any).expected_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`}
+                      Issued on {selectedPo.order_date ? new Date(selectedPo.order_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "â€”"}
+                      {(selectedPo.expected_delivery_date || (selectedPo as any).expected_date) && ` â€¢ Expected: ${new Date(selectedPo.expected_delivery_date || (selectedPo as any).expected_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`}
                     </p>
                   </div>
                 </div>
@@ -1068,3 +1075,5 @@ export default function PurchaseOrdersPage() {
     </div>
   )
 }
+
+

@@ -513,8 +513,7 @@ export default function HardwareSerialsPage() {
             totalPages={Math.ceil(filteredSerials.length / itemsPerPage)}
             onPageChange={setCurrentPage}
             totalItems={filteredSerials.length}
-            itemsPerPage={itemsPerPage}
-          />
+/>
         </div>
       </Card>
 
