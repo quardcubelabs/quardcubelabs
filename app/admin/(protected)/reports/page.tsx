@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { CardTitleIcon } from "@/components/admin/card-title-icon"
 import {
@@ -327,6 +327,8 @@ export default function ReportsPage() {
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1)
   const [pageSize, setPageSize] = useState<number>(10)
+  const [archivePage, setArchivePage] = useState<number>(1)
+  const ARCHIVE_PER_PAGE = 20
 
   // PDF Preview & Print Modal
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false)
@@ -758,6 +760,23 @@ export default function ReportsPage() {
     const start = (currentPage - 1) * pageSize
     return records.slice(start, start + pageSize)
   }, [records, currentPage, pageSize])
+
+  const filteredArchiveReports = useMemo(() => {
+    return reports.filter((rep) => {
+      const matchesType = archiveFilterType === "all" || rep.type === archiveFilterType
+      const matchesSearch =
+        !archiveSearch.trim() ||
+        (rep.name || "").toLowerCase().includes(archiveSearch.toLowerCase()) ||
+        (rep.created_by || "").toLowerCase().includes(archiveSearch.toLowerCase())
+      return matchesType && matchesSearch
+    })
+  }, [reports, archiveFilterType, archiveSearch])
+
+  const archiveTotalPages = Math.ceil(filteredArchiveReports.length / ARCHIVE_PER_PAGE) || 1
+  const paginatedArchiveReports = useMemo(() => {
+    const start = (archivePage - 1) * ARCHIVE_PER_PAGE
+    return filteredArchiveReports.slice(start, start + ARCHIVE_PER_PAGE)
+  }, [filteredArchiveReports, archivePage])
 
   const typeBreakdown = useMemo(() => {
     const map: Record<string, { count: number; total: number }> = {}
@@ -2132,14 +2151,14 @@ export default function ReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-navy/10 text-xs">
-                  {reports.length === 0 ? (
+                  {paginatedArchiveReports.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-slate-500 font-medium">
                         No archived reports on record. Generate a report in the Domain Reports tab to begin archival logging.
                       </td>
                     </tr>
                   ) : (
-                    reports.map((rep) => (
+                    paginatedArchiveReports.map((rep) => (
                       <tr
                         key={rep.id}
                         className={cn(
@@ -2204,6 +2223,14 @@ export default function ReportsPage() {
               </table>
             </div>
           </Card>
+          {filteredArchiveReports.length > 0 && (
+            <AdminPagination
+              currentPage={archivePage}
+              totalPages={archiveTotalPages}
+              totalItems={filteredArchiveReports.length}
+              onPageChange={setArchivePage}
+            />
+          )}
         </TabsContent>
       </Tabs>
 

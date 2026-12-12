@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { 
   FolderKanban, 
   Plus, 
@@ -35,6 +35,7 @@ import { useAdminTheme } from "@/contexts/admin-theme-context"
 import { cn } from "@/lib/utils"
 import { CctvProject } from "@/types/cctv"
 import { useToast } from "@/hooks/use-toast"
+import { AdminPagination } from "@/components/admin"
 import Link from "next/link"
 
 interface CctvProjectsListProps {
@@ -56,6 +57,12 @@ export default function CctvProjectsList({
   const { toast } = useToast()
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 18
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, statusFilter])
 
   const filteredProjects = projects.filter(project => {
     const matchesSearch = 
@@ -162,7 +169,7 @@ export default function CctvProjectsList({
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredProjects.map(project => {
+          {filteredProjects.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE).map(project => {
             const cameraCount = project.camera_count || project.items?.filter(i => i.category === 'Cameras').reduce((s, i) => s + i.quantity, 0) || 0
 
             return (
@@ -296,6 +303,14 @@ export default function CctvProjectsList({
             )
           })}
         </div>
+      )}
+      {filteredProjects.length > 0 && (
+        <AdminPagination
+          currentPage={currentPage}
+          totalPages={Math.ceil(filteredProjects.length / ITEMS_PER_PAGE) || 1}
+          totalItems={filteredProjects.length}
+          onPageChange={setCurrentPage}
+        />
       )}
     </div>
   )

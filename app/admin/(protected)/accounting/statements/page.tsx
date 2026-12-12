@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatCompactNumber, formatCompactCurrency } from "@/lib/admin-format"
 import { useToast } from "@/components/ui/use-toast"
 import { useAdminTheme } from "@/contexts/admin-theme-context"
-import { AdminLoading } from "@/components/admin"
+import { AdminLoading, AdminPagination } from "@/components/admin"
 import { cn } from "@/lib/utils"
 import { CardTitleIcon } from "@/components/admin/card-title-icon"
 import {
@@ -59,6 +59,13 @@ export default function FinancialStatementsPage() {
   const [selectedArAging, setSelectedArAging] = useState<CustomerAgingRecord | null>(null)
   const [selectedApAging, setSelectedApAging] = useState<SupplierAgingRecord | null>(null)
   const [activeTab, setActiveTab] = useState<string>("pnl")
+  const [arPage, setArPage] = useState(1)
+  const [apPage, setApPage] = useState(1)
+  const AGING_PER_PAGE = 20
+  const arTotalPages = Math.ceil(arAging.length / AGING_PER_PAGE) || 1
+  const paginatedArAging = arAging.slice((arPage - 1) * AGING_PER_PAGE, arPage * AGING_PER_PAGE)
+  const apTotalPages = Math.ceil(apAging.length / AGING_PER_PAGE) || 1
+  const paginatedApAging = apAging.slice((apPage - 1) * AGING_PER_PAGE, apPage * AGING_PER_PAGE)
 
   const loadData = async () => {
     setIsLoading(true)
@@ -554,7 +561,7 @@ export default function FinancialStatementsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-navy/10 dark:divide-teal/15">
-                  {arAging.length === 0 ? (
+                  {paginatedArAging.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-navy/60 dark:text-slate-400">
                         <User className="h-10 w-10 mx-auto mb-3 opacity-40 text-navy dark:text-teal" />
@@ -562,7 +569,7 @@ export default function FinancialStatementsPage() {
                       </td>
                     </tr>
                   ) : (
-                    arAging.map(row => (
+                    paginatedArAging.map(row => (
                       <tr
                         key={row.customer_id}
                         className={cn(
@@ -628,6 +635,14 @@ export default function FinancialStatementsPage() {
               </table>
             </div>
           </Card>
+          {arAging.length > 0 && (
+            <AdminPagination
+              currentPage={arPage}
+              totalPages={arTotalPages}
+              totalItems={arAging.length}
+              onPageChange={setArPage}
+            />
+          )}
         </TabsContent>
 
         {/* 4. AP AGING */}
@@ -659,7 +674,7 @@ export default function FinancialStatementsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-navy/10 dark:divide-teal/15">
-                  {apAging.length === 0 ? (
+                  {paginatedApAging.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-navy/60 dark:text-slate-400">
                         <Truck className="h-10 w-10 mx-auto mb-3 opacity-40 text-navy dark:text-teal" />
@@ -667,7 +682,7 @@ export default function FinancialStatementsPage() {
                       </td>
                     </tr>
                   ) : (
-                    apAging.map(row => (
+                    paginatedApAging.map(row => (
                       <tr
                         key={row.supplier_id}
                         className={cn(
@@ -728,6 +743,14 @@ export default function FinancialStatementsPage() {
               </table>
             </div>
           </Card>
+          {apAging.length > 0 && (
+            <AdminPagination
+              currentPage={apPage}
+              totalPages={apTotalPages}
+              totalItems={apAging.length}
+              onPageChange={setApPage}
+            />
+          )}
         </TabsContent>
       </Tabs>
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { 
   FileText, 
   Plus, 
@@ -37,6 +37,7 @@ import { useAdminTheme } from "@/contexts/admin-theme-context"
 import { cn } from "@/lib/utils"
 import { CctvSiteSurvey } from "@/types/cctv"
 import { useToast } from "@/hooks/use-toast"
+import { AdminPagination } from "@/components/admin"
 
 interface CctvSurveysListProps {
   surveys: CctvSiteSurvey[]
@@ -60,6 +61,12 @@ export default function CctvSurveysList({
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [isConverting, setIsConverting] = useState<string | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const ITEMS_PER_PAGE = 18
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, statusFilter])
 
   const filteredSurveys = surveys.filter(survey => {
     const matchesSearch = 
@@ -176,7 +183,7 @@ export default function CctvSurveysList({
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredSurveys.map(survey => {
+          {filteredSurveys.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE).map(survey => {
             const cameraCount = survey.items?.reduce((s, i) => s + (i.quantity || 1), 0) || survey.estimated_camera_count || 0
             const outdoorCount = survey.items?.filter(i => i.indoor_outdoor === 'Outdoor').length || 0
 
@@ -333,6 +340,14 @@ export default function CctvSurveysList({
             )
           })}
         </div>
+      )}
+      {filteredSurveys.length > 0 && (
+        <AdminPagination
+          currentPage={currentPage}
+          totalPages={Math.ceil(filteredSurveys.length / ITEMS_PER_PAGE) || 1}
+          totalItems={filteredSurveys.length}
+          onPageChange={setCurrentPage}
+        />
       )}
     </div>
   )
